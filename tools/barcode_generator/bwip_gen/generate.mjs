@@ -69,7 +69,11 @@ const CASES = [
   { format: 'BARCODE_FORMAT_AUSTRALIA_POST_ROUTING', bcid: 'auspost', payload: '8739549554', expected: '39549554', opts: {} },
   { format: 'BARCODE_FORMAT_AUSTRALIA_POST_REDIRECTION', bcid: 'auspost', payload: '9239549554', expected: '39549554', opts: {} },
   { format: 'BARCODE_FORMAT_SINGAPORE_POST', bcid: 'royalmail', payload: '569933', expected: '569933', opts: {} },
-  { format: 'BARCODE_FORMAT_CHINA_POST', bcid: 'datalogic2of5', payload: '12345678901', expected: '12345678901', opts: {} }
+  { format: 'BARCODE_FORMAT_CHINA_POST', bcid: 'datalogic2of5', payload: '12345678901', expected: '12345678901', opts: {} },
+  { format: 'BARCODE_FORMAT_COMPACT_PDF417', bcid: 'pdf417compact', payload: 'HELLO COMPACT PDF417', expected: 'HELLO COMPACT PDF417', noHeight: true, opts: { scale: 3 } },
+  { format: 'BARCODE_FORMAT_MAXICODE', bcid: 'maxicode', payload: 'HELLO MAXICODE MODE 4', expected: 'HELLO MAXICODE MODE 4', noHeight: true, opts: { mode: 4, scale: 3 } },
+  { format: 'BARCODE_FORMAT_MICRO_PDF417', bcid: 'micropdf417', payload: 'HELLO MICROPDF417', expected: 'HELLO MICROPDF417', noHeight: true, opts: { scale: 3 } },
+  { format: 'BARCODE_FORMAT_RMQR_CODE', bcid: 'rectangularmicroqrcode', payload: 'HELLO RMQR', expected: 'HELLO RMQR', noHeight: true, opts: { version: 'R11x43', eclevel: 'M', scale: 4 } }
 ];
 
 const manifest = [];
@@ -78,17 +82,20 @@ for (let i = 0; i < CASES.length; i++) {
   const file = `${String(i).padStart(3, '0')}_${c.format}_${c.bcid}.png`;
   const outPath = path.join(outDir, file);
   try {
-    const png = await bwipjs.toBuffer({
+    const req = {
       bcid: c.bcid,
       text: c.payload,
       scale: 2,
-      height: 12,
       paddingwidth: 12,
       paddingheight: 10,
       backgroundcolor: 'ffffff',
       barcolor: '000000',
       ...c.opts,
-    });
+    };
+    if (!c.noHeight) {
+      req.height = 12;
+    }
+    const png = await bwipjs.toBuffer(req);
     fs.writeFileSync(outPath, png);
     manifest.push({
       format: c.format,
