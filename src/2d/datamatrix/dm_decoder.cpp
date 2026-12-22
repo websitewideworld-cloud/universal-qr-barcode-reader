@@ -499,17 +499,11 @@ bool decode_dm_bytes(const std::vector<uint8_t> &cw, std::vector<uint8_t> &out_p
         } else if (mode == Mode::EDIFACT) {
             bool done = false;
             while (idx < n && !done) {
-                uint32_t acc = 0;
-                int cnt = 0;
-                for (int k = 0; k < 4 && idx < n; ++k) {
-                    acc = (acc << 6) | (cw[idx++] & 0x3Fu);
-                    ++cnt;
-                }
-                // Wait: EDIFACT packs 4 6-bit chars in 3 bytes
-                // Re-read properly from idx - cnt:
-                idx -= static_cast<size_t>(cnt);
-                if (idx + 3 > n) {
-                    return false;
+                if (n - idx <= 2) {
+                    // ISO/IEC 16022 5.2.8.2: 1 or 2 remaining codewords at end of symbol are
+                    // implicitly encoded in ASCII mode without an EDIFACT unlatch.
+                    mode = Mode::ASCII;
+                    break;
                 }
                 const uint32_t w = (static_cast<uint32_t>(cw[idx]) << 16) |
                                    (static_cast<uint32_t>(cw[idx + 1]) << 8) |

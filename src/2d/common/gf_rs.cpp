@@ -364,7 +364,7 @@ bool rs_decode_gf2m(const GfField &field, std::vector<int> &codewords, int ec_co
         }
         int mag = field.mul(poly_eval_gf2m(field, omega, xi_inv), field.inv(denom));
         if (field.generator_base() != 0) {
-            mag = field.mul(mag, xi);
+            mag = field.mul(mag, xi_inv);
         }
         const int pos = n - 1 - field.log(xi);
         if (pos < 0 || pos >= n) {

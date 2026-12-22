@@ -30,6 +30,8 @@ Initial setup of **Universal QR Barcode Reader** as an independent project deriv
 
 ### Fixed
 - Multi-block Data Matrix ECC 200 codeword re-interleaving in `dm_deinterleave_and_rs()` (`src/2d/datamatrix/dm_decoder.cpp`), fixing all multi-block sizes (52×52 through 144×144, including `dm-52x52-IDAutomation`).
+- Data Matrix EDIFACT trailing-codeword handling (ISO/IEC 16022 5.2.8.2): switch implicitly to ASCII when 1–2 codewords remain at end of symbol (`DataMatrix-ECC200`).
+- GF(2^m) Forney's algorithm for `generator_base != 0` (`src/2d/common/gf_rs.cpp`): multiply by `xi_inv` instead of `xi`, fixing RS error correction for Data Matrix and Aztec symbols (`test_2d_decoders` under Linux ASan + UBSan).
 - PDF417 GF(929) Reed–Solomon erasure decoding in `rs_decode_mod929()` (`src/2d/common/gf_rs.cpp`) — updated Euclidean stopping degree to `(ec_count + num_erasures) / 2`, multiplied the error locator polynomial by the erasure locator polynomial, and removed the spurious extra `xi` factor in Forney's numerator for `fcr = 1` — fixing truncated/cut-row symbols (`03-cut-bot`, `03-cut-top`). Added unit regression tests in `tests/unit/test_2d_decoders.cpp`.
 - PDF417 ±1 px aliasing tolerance in `runs8_to_codeword()` (`src/2d/pdf417/pdf417_decoder.cpp`) for near-1 px/module downscaled symbols (note: `03-aliased` still misses on ARM64 and remains a known limitation).
 - Micro QR slight aspect-ratio/perspective scale fallback in `decode_micro_qr_from_matrix()` (`src/2d/qr/qr_decoder.cpp`) for photographed symbols (note: `MQR-needs-br-update` still misses on ARM64 and remains a known limitation).
