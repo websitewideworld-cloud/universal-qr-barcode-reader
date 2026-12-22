@@ -175,6 +175,9 @@ void test_rs_mod929_erasures() {
     for (size_t i = 0; i < data.size(); ++i) {
         cw[i] = data[i];
     }
+    for (size_t i = data.size(); i < cw.size(); ++i) {
+        cw[i] = mod929(-cw[i]);
+    }
 
     // 3 erasures (cut-top)
     {

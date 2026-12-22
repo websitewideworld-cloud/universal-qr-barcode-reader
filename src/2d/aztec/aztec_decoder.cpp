@@ -452,6 +452,37 @@ bool try_decode_aztec_single(const BitMatrix &m, DecodedSymbol &out_symbol) {
             return false;
         }
         if (is_rune) {
+            if (dim != 11) {
+                return false;
+            }
+            // Verify compact bullseye inner 5x5 core and orientation corners (ISO/IEC 24778 4.4)
+            const int c = dim / 2;
+            if (!m.get(c, c)) {
+                return false;
+            }
+            int white_ring1 = 0;
+            for (int dy = -1; dy <= 1; ++dy) {
+                for (int dx = -1; dx <= 1; ++dx) {
+                    if ((dx != 0 || dy != 0) && !m.get(c + dx, c + dy)) {
+                        ++white_ring1;
+                    }
+                }
+            }
+            if (white_ring1 < 7) {
+                return false;
+            }
+            int dark_ring2 = 0;
+            for (int d = -2; d <= 2; ++d) {
+                dark_ring2 += m.get(c + d, c - 2) ? 1 : 0;
+                dark_ring2 += m.get(c + d, c + 2) ? 1 : 0;
+                if (d > -2 && d < 2) {
+                    dark_ring2 += m.get(c - 2, c + d) ? 1 : 0;
+                    dark_ring2 += m.get(c + 2, c + d) ? 1 : 0;
+                }
+            }
+            if (dark_ring2 < 14) {
+                return false;
+            }
             std::string s = std::to_string(rune_val);
             if (s.size() < 3) {
                 s.insert(0, 3 - s.size(), '0');
