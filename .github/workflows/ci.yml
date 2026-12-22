@@ -84,7 +84,7 @@ jobs:
         run: cmake -B build_san -DCMAKE_BUILD_TYPE=Debug -DBARCODE_BUILD_TESTS=ON -DBARCODE_BUILD_EXAMPLES=OFF -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
 
       - name: Build security and thread tests
-        run: cmake --build build_san --target test_security_threads test_batch13_regressions test_c_api
+        run: cmake --build build_san --target test_security_threads test_batch13_regressions test_c_api test_2d_decoders
 
       - name: Run under ASan and UBSan
         env:
@@ -94,3 +94,4 @@ jobs:
           ./build_san/test_c_api
           ./build_san/test_batch13_regressions
           ./build_san/test_security_threads
+          ./build_san/test_2d_decoders

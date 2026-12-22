@@ -25,7 +25,7 @@ Baseline commit: `35f7b0910d526b0c1330946b973d80d2136fc25f` (80 registered C API
 | Code 2 of 7 | ALIAS_OR_DUPLICATE | Alias for Codabar (`BARCODE_FORMAT_CODABAR`) |
 | BCD Matrix | ALIAS_OR_DUPLICATE | Alias for Matrix 2 of 5 (`BARCODE_FORMAT_MATRIX_2_OF_5`) |
 | Postal-4i | ALIAS_OR_DUPLICATE | Generic term for 4-state postal barcodes already covered |
-| PosiCode A / B | UNVERIFIED | Position-modulated 1D grid symbology; no open-source decoder in `third_party/` |
+| PosiCode A / B | ALREADY_IMPLEMENTED | `BARCODE_FORMAT_POSICODE` (ID 81) added to public C API |
 | ADS Anker / Code ABC Anker | BLOCKED | Proprietary legacy POS symbology; no public decoder or test vectors |
 | Code 13 | BLOCKED | Proprietary/niche industrial profile; no public decoder or test vectors |
 | Label Code IV / V | BLOCKED | Legacy industrial/library format; no open-source decoder or test vectors |

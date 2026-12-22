@@ -289,9 +289,14 @@ bool dm_deinterleave_and_rs(const std::vector<uint8_t> &raw, const DmVersion &v,
         if (!rs_decode_gf2m(gf, blocks[static_cast<size_t>(b)], v.ec_cw)) {
             return false;
         }
-        for (int j = 0; j < data_lens[static_cast<size_t>(b)]; ++j) {
-            out_data.push_back(
-                static_cast<uint8_t>(blocks[static_cast<size_t>(b)][static_cast<size_t>(j)]));
+    }
+    // Re-interleave corrected data codewords across blocks (ISO/IEC 16022 5.6 / 5.7)
+    for (int j = 0; j < max_data; ++j) {
+        for (int b = 0; b < num_blocks; ++b) {
+            if (j < data_lens[static_cast<size_t>(b)]) {
+                out_data.push_back(
+                    static_cast<uint8_t>(blocks[static_cast<size_t>(b)][static_cast<size_t>(j)]));
+            }
         }
     }
     return true;

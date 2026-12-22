@@ -410,6 +410,7 @@ bool rs_decode_mod929(std::vector<int> &codewords, int ec_count, const std::vect
         return true;
     }
 
+    const int num_erasures = static_cast<int>(erasures.size());
     Poly known_errors = {1};
     for (int erasure : erasures) {
         if (erasure < 0 || erasure >= n) {
@@ -429,8 +430,8 @@ bool rs_decode_mod929(std::vector<int> &codewords, int ec_count, const std::vect
     Poly x_ec(static_cast<size_t>(ec_count) + 1u, 0);
     x_ec[0] = 1;
 
-    // Euclidean algorithm over GF(929)
-    poly_trim(s_tilde);
+    // Euclidean algorithm over GF(929) for erasures + unknown errors (2e + s <= ec_count)
+    const int stop_deg = (ec_count + num_erasures) / 2;
     Poly r_last = x_ec;
     Poly r = s_tilde;
     if (poly_deg(r_last) < poly_deg(r)) {
@@ -439,7 +440,7 @@ bool rs_decode_mod929(std::vector<int> &codewords, int ec_count, const std::vect
     Poly t_last = {0};
     Poly tp = {1};
     int guard = 0;
-    while (poly_deg(r) >= ec_count / 2) {
+    while (poly_deg(r) >= stop_deg) {
         if (++guard > ec_count + 4) {
             return false;
         }
@@ -473,16 +474,23 @@ bool rs_decode_mod929(std::vector<int> &codewords, int ec_count, const std::vect
         std::swap(r_last, r);
     }
 
-    const int sigma0 = tp.back();
+    const int unknown_errors = poly_deg(tp);
+    if (unknown_errors < 0 || 2 * unknown_errors + num_erasures > ec_count) {
+        return false;
+    }
+
+    // Combined locator polynomial: sigma(x) = sigma_err(x) * erasure_locator(x)
+    Poly sigma_full = mul_poly929(tp, known_errors);
+    const int sigma0 = sigma_full.back();
     if (sigma0 == 0) {
         return false;
     }
     const int scale = inv929(sigma0);
-    const Poly sigma = scale_poly929(tp, scale);
+    const Poly sigma = scale_poly929(sigma_full, scale);
     const Poly omega = scale_poly929(r, scale);
 
     const int num_errors = poly_deg(sigma);
-    if (num_errors <= 0) {
+    if (num_errors <= 0 || num_errors > ec_count) {
         return false;
     }
 
@@ -508,7 +516,7 @@ bool rs_decode_mod929(std::vector<int> &codewords, int ec_count, const std::vect
 
     for (int xi : locations) {
         const int xi_inv = inv929(xi);
-        const int num = mul929(sub929(0, xi), eval929(omega, xi_inv));
+        const int num = sub929(0, eval929(omega, xi_inv));
         const int den = eval929(sigma_prime, xi_inv);
         if (den == 0) {
             return false;

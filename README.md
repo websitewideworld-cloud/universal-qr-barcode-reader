@@ -26,9 +26,9 @@ A standalone, **zero-dependency native C++17 1D + 2D barcode decoding engine** w
 
 | Platform | Status | Verification |
 |---|---|---|
-| **Linux** (`ubuntu-latest`) | Supported | CI: Build, 23/23 CTest, 81/81 clean, smoke, install, ASan/UBSan |
-| **Windows** (`windows-latest`) | Supported | CI: Build, 23/23 CTest, 81/81 clean, smoke, install |
-| **macOS** (`macos-latest`) | Supported | CI: Build, 23/23 CTest, 81/81 clean, smoke, install |
+| **Linux** (`ubuntu-latest`) | Supported | CI: Build, 24/24 CTest, 81/81 clean, smoke, install, ASan/UBSan |
+| **Windows** (`windows-latest`) | Supported | CI: Build, 24/24 CTest, 81/81 clean, smoke, install |
+| **macOS** (`macos-latest`) | Supported | CI: Build, 24/24 CTest, 81/81 clean, smoke, install |
 | **Android** (`arm64-v8a`) | Supported | NDK build, 22/22 unit tests, 3,031-case synthetic corpus |
 | **Flutter** (Android) | Included | `flutter test` (2/2) & debug APK build PASS; **device camera testing pending owner** |
 | **iOS** | Unverified | Not built or tested in CI yet |
@@ -90,7 +90,7 @@ Working standalone examples are in [`examples/c_consumer/`](examples/c_consumer/
 
 - **2D validation (Android ARM64 `POCO_M2_Pro`)**:
   - `bwip-js` independent 2D fixtures: **22 / 22 (100%)** exact payload match (QR 6/6, Micro QR 4/4, Data Matrix Square/Rect/DMRE 5/5, Aztec Compact/Full/Rune 4/4, PDF417 3/3).
-  - Independent `zxing_cpp` samples: QR **12/12**, Aztec **12/12**, Micro QR **10/11**, Data Matrix **10/11 valid** (`144x144_wrong` rejected), PDF417 **9/12**, negative `none-1` **3/3 rejected** (**78/84** overall).
+  - Independent `zxing_cpp` samples: QR **12/12**, Aztec **12/12**, Data Matrix **11/11 valid** (`144x144_wrong` rejected), PDF417 **11/12**, Micro QR **10/11**, negative `none-1` **3/3 rejected** (**81/84** overall).
 - **Clean 1D validation**: **81 / 81** formats passing across Linux and Windows CI (`48/81` strictly single-format; `33/81` share expected family/application-convention overlaps).
 - **Synthetic robustness (Android ARM64, 3,031 cases)**: Tier 1 **92.6%**, Tier 2 **80.6%**, Tier 3 **61.4%**, `random_noise` rejection **100.0%**, `truncated_65pct` rejection **41.2%**.
 - **Latency & memory (Android ARM64)**: `avg=10.996 ms`, `p50=5.824 ms`, `p95=36.081 ms`, `p99=88.892 ms`, peak RSS `4,256 KB`.

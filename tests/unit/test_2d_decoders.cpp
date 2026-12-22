@@ -138,6 +138,72 @@ void test_perspective_transform() {
     assert(std::fabs(p2.x - 24.0f) < 0.01f && std::fabs(p2.y - 25.0f) < 0.01f);
 }
 
+void test_rs_mod929_erasures() {
+    auto mod929 = [](int x) {
+        int r = x % 929;
+        return r < 0 ? r + 929 : r;
+    };
+    auto mul929 = [&](int a, int b) { return mod929(a * b); };
+    // Generator g(x) = prod_{i=1}^{ec_count} (x - 3^i) mod 929
+    const int ec_count = 8;
+    std::vector<int> exp3(16, 1);
+    for (int i = 1; i < 16; ++i) {
+        exp3[static_cast<size_t>(i)] = mul929(exp3[static_cast<size_t>(i - 1)], 3);
+    }
+    std::vector<int> gen = {1};
+    for (int i = 1; i <= ec_count; ++i) {
+        const int root = exp3[static_cast<size_t>(i)];
+        std::vector<int> next(gen.size() + 1u, 0);
+        for (size_t j = 0; j < gen.size(); ++j) {
+            next[j] = mod929(next[j] + gen[j]);
+            next[j + 1] = mod929(next[j + 1] - mul929(gen[j], root));
+        }
+        gen = std::move(next);
+    }
+    const std::vector<int> data = {9, 27, 79, 261, 147, 30, 512, 423, 149};
+    std::vector<int> cw = data;
+    cw.resize(data.size() + static_cast<size_t>(ec_count), 0);
+    for (size_t i = 0; i < data.size(); ++i) {
+        const int coef = cw[i];
+        if (coef == 0) {
+            continue;
+        }
+        for (size_t j = 0; j < gen.size(); ++j) {
+            cw[i + j] = mod929(cw[i + j] - mul929(coef, gen[j]));
+        }
+    }
+    for (size_t i = 0; i < data.size(); ++i) {
+        cw[i] = data[i];
+    }
+
+    // 3 erasures (cut-top)
+    {
+        std::vector<int> corrupted = cw;
+        const std::vector<int> erasures = {0, 1, 2};
+        for (int idx : erasures) {
+            corrupted[static_cast<size_t>(idx)] = 0;
+        }
+        assert(barcode::twod::rs_decode_mod929(corrupted, ec_count, erasures));
+        assert(corrupted == cw);
+    }
+    // 3 erasures (cut-bot)
+    {
+        std::vector<int> corrupted = cw;
+        const std::vector<int> erasures = {14, 15, 16};
+        for (int idx : erasures) {
+            corrupted[static_cast<size_t>(idx)] = 0;
+        }
+        assert(barcode::twod::rs_decode_mod929(corrupted, ec_count, erasures));
+        assert(corrupted == cw);
+    }
+    // Unrecoverable: 9 erasures > ec_count (8) must fail safely
+    {
+        std::vector<int> corrupted = cw;
+        const std::vector<int> erasures = {0, 1, 2, 3, 4, 5, 6, 7, 8};
+        assert(!barcode::twod::rs_decode_mod929(corrupted, ec_count, erasures));
+    }
+}
+
 void test_negative_noise() {
     barcode_engine_t *engine = barcode_engine_create();
     assert(engine != nullptr);
@@ -160,6 +226,7 @@ void test_negative_noise() {
 int main() {
     test_format_registry();
     test_rs_roundtrip();
+    test_rs_mod929_erasures();
     test_perspective_transform();
     test_negative_noise();
     std::printf("test_2d_decoders: PASS\n");

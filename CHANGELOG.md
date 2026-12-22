@@ -29,6 +29,10 @@ Initial setup of **Universal QR Barcode Reader** as an independent project deriv
 - Complete developer documentation: `README.md`, `docs/BARCODE_CAPABILITY_REFERENCE.md`, `docs/INSTALLATION_AND_INTEGRATION.md`, `docs/API_USAGE_GUIDE.md`, `docs/REAL_WORLD_APPLICATION_INTEGRATION.md`, `docs/CAMERA_SCANNING_INTEGRATION.md`, `docs/FLUTTER_SCANNER_GUIDE.md`, `docs/API_AND_PACKAGING.md`, `docs/THREAD_SAFETY_AND_SECURITY.md`, `docs/ROBUSTNESS_METHODOLOGY.md`, `docs/ROBUSTNESS_RESULTS.md`, `docs/PERFORMANCE_BENCHMARKS.md`, `docs/PLATFORM_VERIFICATION.md`, and `docs/KNOWN_LIMITATIONS.md`.
 
 ### Fixed
+- Multi-block Data Matrix ECC 200 codeword re-interleaving in `dm_deinterleave_and_rs()` (`src/2d/datamatrix/dm_decoder.cpp`), fixing all multi-block sizes (52×52 through 144×144, including `dm-52x52-IDAutomation`).
+- PDF417 GF(929) Reed–Solomon erasure decoding in `rs_decode_mod929()` (`src/2d/common/gf_rs.cpp`) — updated Euclidean stopping degree to `(ec_count + num_erasures) / 2`, multiplied the error locator polynomial by the erasure locator polynomial, and removed the spurious extra `xi` factor in Forney's numerator for `fcr = 1` — fixing truncated/cut-row symbols (`03-cut-bot`, `03-cut-top`). Added unit regression tests in `tests/unit/test_2d_decoders.cpp`.
+- PDF417 ±1 px aliasing tolerance in `runs8_to_codeword()` (`src/2d/pdf417/pdf417_decoder.cpp`) for near-1 px/module downscaled symbols (note: `03-aliased` still misses on ARM64 and remains a known limitation).
+- Micro QR slight aspect-ratio/perspective scale fallback in `decode_micro_qr_from_matrix()` (`src/2d/qr/qr_decoder.cpp`) for photographed symbols (note: `MQR-needs-br-update` still misses on ARM64 and remains a known limitation).
 - Signed 32-bit integer overflow in `convert_to_gray()` (`row_stride < width * bpp`) using `int64_t`, plus a 64 MP allocation DoS guard.
 - C API exception boundary guards returning `BARCODE_STATUS_OUT_OF_MEMORY` / `BARCODE_STATUS_INTERNAL_ERROR` safely.
-- Exported CMake target name (`EXPORT_NAME BarcodeDecoder`) and single-config Release consumer matching in CI.
+- Exported CMake target name (`EXPORT_NAME BarcodeReader`) and single-config Release consumer matching in CI.

@@ -1437,12 +1437,12 @@ void decode_micro_qr_from_matrix(const BitMatrix &bits, int32_t base_orientation
             const float ox = fp.x - 3.5f * mod;
             const float oy = fp.y - 3.5f * mod;
 
-            auto try_box = [&](float x0, float y0) -> bool {
+            auto try_box_scaled = [&](float x0, float y0, float w_px, float h_px) -> bool {
                 PerspectiveTransform t = PerspectiveTransform::quad_to_quad(
                     {0.0f, 0.0f}, {static_cast<float>(dim), 0.0f},
                     {static_cast<float>(dim), static_cast<float>(dim)},
-                    {0.0f, static_cast<float>(dim)}, {x0, y0}, {x0 + half, y0},
-                    {x0 + half, y0 + half}, {x0, y0 + half});
+                    {0.0f, static_cast<float>(dim)}, {x0, y0}, {x0 + w_px, y0},
+                    {x0 + w_px, y0 + h_px}, {x0, y0 + h_px});
                 const BitMatrix grid = sample_grid(bits, dim, dim, t);
                 if (grid.empty()) {
                     return false;
@@ -1453,16 +1453,37 @@ void decode_micro_qr_from_matrix(const BitMatrix &bits, int32_t base_orientation
                     sym.bounding_box =
                         barcode_rect_t{static_cast<int32_t>(std::max(0.0f, x0)),
                                        static_cast<int32_t>(std::max(0.0f, y0)),
-                                       static_cast<int32_t>(half), static_cast<int32_t>(half)};
+                                       static_cast<int32_t>(w_px), static_cast<int32_t>(h_px)};
                     add_unique_2d(out_symbols, std::move(sym));
                     return true;
                 }
                 return false;
             };
 
+            auto try_box = [&](float x0, float y0) -> bool {
+                return try_box_scaled(x0, y0, half, half);
+            };
+
             const float shift = static_cast<float>(dim - 7) * mod;
             if (try_box(ox, oy) || try_box(ox - shift, oy) || try_box(ox, oy - shift) ||
                 try_box(ox - shift, oy - shift)) {
+                break;
+            }
+            // Fallback for slight perspective/aspect ratio stretch on photographed Micro QR
+            constexpr float kScales[] = {1.06f, 0.94f};
+            bool matched = false;
+            for (float sy : kScales) {
+                for (float sx : {1.0f, 1.06f, 0.94f}) {
+                    if (try_box_scaled(ox, oy, half * sx, half * sy)) {
+                        matched = true;
+                        break;
+                    }
+                }
+                if (matched) {
+                    break;
+                }
+            }
+            if (matched) {
                 break;
             }
         }

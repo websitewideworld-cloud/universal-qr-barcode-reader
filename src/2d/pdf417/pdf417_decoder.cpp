@@ -349,6 +349,32 @@ int runs8_to_codeword(const int runs[8], int &out_cluster) {
             return cw;
         }
     }
+    // Fallback: if nearest-neighbor aliasing adds/drops 1px across the 8 runs (e.g. sum=18 or
+    // sum=16 at ~1px/module), try adjusting a single run by -1/+1 to reach sum=17.
+    if (sum == 18) {
+        for (int i = 0; i < 8; ++i) {
+            if (mod_counts[i] > 1) {
+                --mod_counts[i];
+                const int cw = lookup_symbol_codeword(encode_bits(mod_counts), out_cluster);
+                if (cw >= 0) {
+                    return cw;
+                }
+                ++mod_counts[i];
+            }
+        }
+    } else if (sum == 16) {
+        for (int i = 0; i < 8; ++i) {
+            if (mod_counts[i] < 9) {
+                ++mod_counts[i];
+                const int cw = lookup_symbol_codeword(encode_bits(mod_counts), out_cluster);
+                if (cw >= 0) {
+                    return cw;
+                }
+                --mod_counts[i];
+            }
+        }
+    }
+
     // Fallback: proportional fractional sampling of the 17 module centers
     uint32_t sym = 0;
     int run_idx = 0;
