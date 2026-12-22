@@ -140,6 +140,11 @@ ZXING_GENERATORS: dict[str, tuple[str, list[str]]] = {
     "BARCODE_FORMAT_ISBN_13": ("ISBN", ["9780306406157"]),
     "BARCODE_FORMAT_ISSN": ("EAN13", ["9771234567003", "9770028083002"]),
     "BARCODE_FORMAT_JAN_13": ("EAN13", ["4901234567894"]),
+    "BARCODE_FORMAT_QR_CODE": ("QRCode", ["HELLO QR 2026", "https://example.com"]),
+    "BARCODE_FORMAT_MICRO_QR_CODE": ("MicroQRCode", ["12345", "AB123"]),
+    "BARCODE_FORMAT_DATA_MATRIX": ("DataMatrix", ["123456", "DataMatrix-ECC200"]),
+    "BARCODE_FORMAT_AZTEC_CODE": ("Aztec", ["AZTEC123", "Hello, Aztec 2026!"]),
+    "BARCODE_FORMAT_PDF417": ("PDF417", ["HELLO PDF417 WORLD", "1234567890123456"]),
 }
 
 # Mapping of C API format -> (zint symbology id, [payloads])
@@ -217,6 +222,11 @@ ZINT_GENERATORS: dict[str, tuple[int, list[str]]] = {
     "BARCODE_FORMAT_CODE_32": (129, ["12345678"]),
     "BARCODE_FORMAT_CHANNEL_CODE": (140, ["123"]),
     "BARCODE_FORMAT_BC412": (146, ["BC41207", "IBM1234"]),
+    "BARCODE_FORMAT_PDF417": (55, ["HELLO PDF417 WORLD", "1234567890123456"]),
+    "BARCODE_FORMAT_QR_CODE": (58, ["HELLO QR 2026", "https://example.com"]),
+    "BARCODE_FORMAT_DATA_MATRIX": (71, ["123456", "DataMatrix-ECC200"]),
+    "BARCODE_FORMAT_AZTEC_CODE": (92, ["AZTEC123", "Hello, Aztec 2026!"]),
+    "BARCODE_FORMAT_MICRO_QR_CODE": (97, ["12345", "AB123"]),
 }
 
 ZINT_CASE_ARGS: dict[tuple[str, int], list[str]] = {
@@ -227,6 +237,16 @@ ZINT_CASE_ARGS: dict[tuple[str, int], list[str]] = {
     ("BARCODE_FORMAT_GS1_DATABAR_TRUNCATED", 0): ["--height=13"],
     ("BARCODE_FORMAT_CODABLOCK_F", 0): ["--rows=3"],
     ("BARCODE_FORMAT_GS1_DATABAR_EXPANDED_STACKED", 0): ["--cols=4"],
+    ("BARCODE_FORMAT_PDF417", 0): ["--scale=3"],
+    ("BARCODE_FORMAT_PDF417", 1): ["--scale=3"],
+    ("BARCODE_FORMAT_QR_CODE", 0): ["--scale=4"],
+    ("BARCODE_FORMAT_QR_CODE", 1): ["--scale=4"],
+    ("BARCODE_FORMAT_DATA_MATRIX", 0): ["--scale=4"],
+    ("BARCODE_FORMAT_DATA_MATRIX", 1): ["--scale=4"],
+    ("BARCODE_FORMAT_AZTEC_CODE", 0): ["--scale=4"],
+    ("BARCODE_FORMAT_AZTEC_CODE", 1): ["--scale=4"],
+    ("BARCODE_FORMAT_MICRO_QR_CODE", 0): ["--scale=4"],
+    ("BARCODE_FORMAT_MICRO_QR_CODE", 1): ["--scale=4"],
 }
 
 # Zint 2.15 rejects 14-digit ITF-14 / 16-digit DataBar Limited inputs that Zint 2.16 accepts;
@@ -355,13 +375,16 @@ def generate_zxing_gray(fmt_name: str, payload: str) -> Optional[tuple[bytes, in
         return None
     if hasattr(zxingcpp, "create_barcode") and hasattr(zxingcpp, "write_barcode_to_image"):
         bc = zxingcpp.create_barcode(payload, zfmt)
-        sc = 4 if fmt_name in ("DataBarStk", "DataBarStkOmni", "DataBarExpStk", "DXFilmEdge") else 3
+        is_2d = fmt_name in ("QRCode", "MicroQRCode", "DataMatrix", "Aztec", "PDF417")
+        sc = 4 if (is_2d or fmt_name in ("DataBarStk", "DataBarStkOmni", "DataBarExpStk", "DXFilmEdge")) else 3
         img = zxingcpp.write_barcode_to_image(bc, scale=sc)
     else:
         img = zxingcpp.write_barcode(zfmt, payload, width=320, height=80)
     arr = np.asarray(img, dtype=np.uint8)
     if arr.ndim == 3:
         arr = arr[:, :, 0]
+    if fmt_name in ("QRCode", "MicroQRCode", "DataMatrix", "Aztec", "PDF417"):
+        arr = np.pad(arr, ((16, 16), (16, 16)), mode="constant", constant_values=255)
     h, w = arr.shape
     return arr.tobytes(), w, h
 

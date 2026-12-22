@@ -18,6 +18,7 @@
 
 # Build outputs
 /build/
+/build_*/
 /cmake-build-*/
 /out/
 /dist/
@@ -83,5 +84,6 @@ node_modules/
 package-lock.json
 /tools/barcode_generator/dart_gen/pubspec.lock
 .dart_tool/
+.kotlin/
 __pycache__/
 *.pyc

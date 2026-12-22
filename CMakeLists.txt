@@ -76,6 +76,13 @@ add_library(universal_qr_barcode_reader ${BARCODE_LIB_TYPE}
     src/decoders/code2of5/nec_2of5_decoder.cpp
     src/decoders/postal/upu_id_tag_decoder.cpp
     src/decoders/other/posicode_decoder.cpp
+    src/2d/common/adaptive_threshold.cpp
+    src/2d/common/perspective_transform.cpp
+    src/2d/common/gf_rs.cpp
+    src/2d/qr/qr_decoder.cpp
+    src/2d/datamatrix/dm_decoder.cpp
+    src/2d/aztec/aztec_decoder.cpp
+    src/2d/pdf417/pdf417_decoder.cpp
 )
 add_library(UniversalQR::BarcodeReader ALIAS universal_qr_barcode_reader)
 set_target_properties(universal_qr_barcode_reader PROPERTIES EXPORT_NAME BarcodeReader)
@@ -191,6 +198,11 @@ if(BARCODE_BUILD_TESTS)
     add_executable(test_security_threads tests/unit/test_security_threads.cpp)
     target_link_libraries(test_security_threads PRIVATE UniversalQR::BarcodeReader Threads::Threads)
     add_test(NAME test_security_threads COMMAND test_security_threads)
+
+    add_executable(test_2d_decoders tests/unit/test_2d_decoders.cpp)
+    target_link_libraries(test_2d_decoders PRIVATE UniversalQR::BarcodeReader)
+    target_include_directories(test_2d_decoders PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    add_test(NAME test_2d_decoders COMMAND test_2d_decoders)
 endif()
 
 include(GNUInstallDirs)

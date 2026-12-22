@@ -18,7 +18,7 @@ class BarcodeScannerApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Barcode Scanner',
+      title: 'Universal QR Barcode Reader',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorSchemeSeed: Colors.indigo,
@@ -47,7 +47,7 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   bool _isGalleryBusy = false;
   String? _cameraError;
 
-  DecodedBarcode? _lastResult;
+  List<DecodedBarcode> _lastResults = const [];
   String? _lastKey;
   DateTime _lastDecodeAt = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastResultAt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -144,8 +144,7 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
     _isDecodingFrame = true;
     _worker!.decode(payload).then((results) {
       if (!mounted || results.isEmpty) return;
-      final hit = results.first;
-      final key = '${hit.format}:${hit.text}';
+      final key = results.map((r) => '${r.format}:${r.text}').join('|');
       final hitTime = DateTime.now();
       if (key == _lastKey && hitTime.difference(_lastResultAt) < _duplicateCooldown) {
         return;
@@ -153,7 +152,7 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
       _lastKey = key;
       _lastResultAt = hitTime;
       setState(() {
-        _lastResult = hit;
+        _lastResults = results;
         _statusNote = null;
       });
     }).catchError((Object _) {
@@ -193,11 +192,10 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
       if (results.isEmpty) {
         setState(() => _statusNote = 'No barcode found in selected image.');
       } else {
-        final hit = results.first;
-        _lastKey = '${hit.format}:${hit.text}';
+        _lastKey = results.map((r) => '${r.format}:${r.text}').join('|');
         _lastResultAt = DateTime.now();
         setState(() {
-          _lastResult = hit;
+          _lastResults = results;
           _statusNote = null;
         });
       }
@@ -326,37 +324,43 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
                           style: const TextStyle(color: Colors.white70),
                         ),
                       ),
-                    if (_lastResult != null)
+                    if (_lastResults.isNotEmpty)
                       Container(
                         width: double.infinity,
                         margin: const EdgeInsets.only(bottom: 12),
                         padding: const EdgeInsets.all(16),
+                        constraints: const BoxConstraints(maxHeight: 200),
                         decoration: BoxDecoration(
                           color: Colors.grey.shade900.withOpacity(0.92),
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(color: Colors.greenAccent.withOpacity(0.7)),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _lastResult!.formatName,
-                              style: const TextStyle(
-                                color: Colors.greenAccent,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            SelectableText(
-                              _lastResult!.text,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
+                        child: SingleChildScrollView(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              for (var i = 0; i < _lastResults.length; i++) ...[
+                                if (i > 0) const Divider(color: Colors.white24, height: 16),
+                                Text(
+                                  _lastResults[i].formatName,
+                                  style: const TextStyle(
+                                    color: Colors.greenAccent,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                SelectableText(
+                                  _lastResults[i].text,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
                       ),
                     SizedBox(

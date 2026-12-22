@@ -2,13 +2,23 @@
 
 All notable changes to this project are documented in this file.
 
-## [0.0.0] — Initial Public Pre-Release (Independent Project Fork)
+## [0.0.0] — Initial Public Pre-Release (1D + 2D Native Engine)
 
-Initial setup of **Universal QR Barcode Reader** as an independent project derived from the `universal-1d-barcode-decoder` foundation, preserving its stable public C API, **81 registered 1D barcode formats**, zero third-party runtime dependencies, cross-platform CMake packaging, sanitizer/thread-safety verification, and Flutter Dart FFI scanner scaffold.
+Initial setup of **Universal QR Barcode Reader** as an independent project derived from the `universal-1d-barcode-decoder` foundation, preserving its stable public C API and **81 registered 1D barcode formats**, and adding **5 original zero-dependency native C++17 2D symbology decoders** (`IDs 82–86`).
 
-> **Pre-release notice**: Version `0.0.0` indicates an initial public release whose internal behavior and API may continue to evolve. QR code and other 2D barcode decoders are **not yet implemented**. Physical-device camera/gallery validation and real-world photograph corpus testing remain pending.
+> **Pre-release notice**: Version `0.0.0` indicates an initial public release whose internal behavior and API may continue to evolve. Planned 2D formats (rMQR, QR Model 1, MicroPDF417, Compact PDF417, MaxiCode, DotCode, Han Xin, Grid Matrix, Code One, GS1 Composite) are not yet implemented. Physical-device camera/gallery photograph corpus testing remains pending.
 
 ### Added
+- Native C++17 2D decoding infrastructure (`src/2d/common/`): `BitMatrix`, `BitReader`, Otsu + integral-image adaptive local binarization, 3×3 perspective homography + grid sampling, general Reed–Solomon decoder over $GF(2^m)$ ($m \le 12$), and PDF417 Reed–Solomon decoder over $GF(929)$ with erasures.
+- **5 native C++17 2D symbology decoders** (`include/barcode/barcode_types.h` IDs `82–86`, preserving `1–81` unchanged):
+  - `BARCODE_FORMAT_QR_CODE` (82): Model 2 V1–V40, EC L/M/Q/H, masks 0–7, Numeric/Alpha/Byte/Kanji/Hanzi/ECI/FNC1/Structured Append.
+  - `BARCODE_FORMAT_MICRO_QR_CODE` (83): M1–M4, EC L/M/Q, high-nibble RS alignment for M1/M3, timing-track validation.
+  - `BARCODE_FORMAT_DATA_MATRIX` (84): ECC 200 Square (10×10–144×144), Rectangular (8×18–16×48), DMRE (8×48–26×64), ASCII/C40/Text/X12/EDIFACT/Base256/FNC1/ECI.
+  - `BARCODE_FORMAT_AZTEC_CODE` (85): Compact (1–4), Full Range (1–32), Aztec Runes, Upper/Lower/Mixed/Punct/Digit/Byte/FNC1/ECI.
+  - `BARCODE_FORMAT_PDF417` (86): Standard PDF417, EC 0–8, Text/Byte/Numeric compaction, 0°/90°/180°/270° rotation.
+- Native 2D unit tests (`tests/unit/test_2d_decoders.cpp`) and `bwip-js` 2D fixture generator (`tools/barcode_generator/bwip_gen/generate_2d.mjs`).
+- Research & governance docs: `docs/2D_BARCODE_SYMBOLOGY_RESEARCH.md`, `docs/BARCODE_PAYLOAD_TYPES.md`, `docs/THIRD_PARTY_BARCODE_RESEARCH.md`, updated `docs/BARCODE_SYMBOLOGY_REGISTRY.md`.
+- Multi-result display and format-name entries `82–86` in the Flutter FFI scanner app (`tools/flutter_barcode_test_app/`).
 - Native C++17 decoding engine exposing a C11/C++17-compatible public API (`include/barcode/`) across **81 registered `BARCODE_FORMAT_*` identifiers** (49 independent symbologies, 18 variants, 11 application conventions, 3 character encoding modes).
 - Multi-stage image processing pipeline: adaptive local thresholding, median-3 filtering, 4× subpixel sharpening, outer-border stripping, 90°/180°/270° rotation, gated small-angle skew deskew (±15°), inverted-reflectance retry, and ordered weak fallbacks.
 - Raw pixel-buffer input support: `GRAY8`, `RGB888`, `RGBA8888`, `BGR888`, and `BGRA8888` with row-stride handling and BT.601 grayscale conversion.

@@ -20,5 +20,5 @@ int main() {
     barcode_engine_free_results(results);
     barcode_engine_destroy(engine);
 
-    return (count == 81 && st == BARCODE_STATUS_NOT_FOUND) ? 0 : 1;
+    return (count == 86 && st == BARCODE_STATUS_NOT_FOUND) ? 0 : 1;
 }

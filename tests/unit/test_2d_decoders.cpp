@@ -1,0 +1,167 @@
+#include "barcode/barcode.h"
+
+#include "2d/common/gf_rs.hpp"
+#include "2d/common/perspective_transform.hpp"
+#include "2d/pdf417/pdf417_decoder.hpp"
+
+#include <cassert>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <vector>
+
+namespace {
+
+void test_format_registry() {
+    const size_t n = barcode_engine_get_supported_formats(nullptr, 0);
+    assert(n == 86);
+    std::vector<barcode_format_t> fmts(n);
+    assert(barcode_engine_get_supported_formats(fmts.data(), n) == 86);
+    bool has_qr = false, has_mqr = false, has_dm = false, has_az = false, has_pdf = false;
+    for (auto f : fmts) {
+        if (f == BARCODE_FORMAT_QR_CODE) {
+            has_qr = true;
+        } else if (f == BARCODE_FORMAT_MICRO_QR_CODE) {
+            has_mqr = true;
+        } else if (f == BARCODE_FORMAT_DATA_MATRIX) {
+            has_dm = true;
+        } else if (f == BARCODE_FORMAT_AZTEC_CODE) {
+            has_az = true;
+        } else if (f == BARCODE_FORMAT_PDF417) {
+            has_pdf = true;
+        }
+    }
+    assert(has_qr && has_mqr && has_dm && has_az && has_pdf);
+}
+
+void rs_encode_gf2m(const barcode::twod::GfField &f, const std::vector<int> &data, int ec_count,
+                    std::vector<int> &out_cw) {
+    // Build generator polynomial g(x) = prod_{i=0}^{ec_count-1} (x - alpha^(i + base))
+    std::vector<int> gen = {1};
+    for (int i = 0; i < ec_count; ++i) {
+        const int root = f.exp(i + f.generator_base());
+        std::vector<int> next(gen.size() + 1u, 0);
+        for (size_t j = 0; j < gen.size(); ++j) {
+            next[j] ^= gen[j];
+            next[j + 1] ^= f.mul(gen[j], root);
+        }
+        gen = std::move(next);
+    }
+    out_cw = data;
+    out_cw.resize(data.size() + static_cast<size_t>(ec_count), 0);
+    for (size_t i = 0; i < data.size(); ++i) {
+        const int coef = out_cw[i];
+        if (coef == 0) {
+            continue;
+        }
+        for (size_t j = 0; j < gen.size(); ++j) {
+            out_cw[i + j] ^= f.mul(coef, gen[j]);
+        }
+    }
+    for (size_t i = 0; i < data.size(); ++i) {
+        out_cw[i] = data[i];
+    }
+}
+
+void test_rs_roundtrip() {
+    // QR GF(256, 0x11D, fcr=0)
+    {
+        const auto &gf = barcode::twod::GfField::qr_256();
+        std::vector<int> data = {0x40, 0x52, 0x48, 0x65, 0x6C, 0x6C, 0x6F, 0xEC, 0x11};
+        std::vector<int> cw;
+        rs_encode_gf2m(gf, data, 10, cw);
+        std::vector<int> corrupted = cw;
+        corrupted[0] ^= 0x3A;
+        corrupted[4] ^= 0xFF;
+        corrupted[12] ^= 0x11;
+        corrupted[17] ^= 0x05;
+        assert(barcode::twod::rs_decode_gf2m(gf, corrupted, 10));
+        assert(corrupted == cw);
+        // Unrecoverable (6 errors > 10/2)
+        corrupted[0] ^= 0x01;
+        corrupted[1] ^= 0x02;
+        corrupted[2] ^= 0x03;
+        corrupted[3] ^= 0x04;
+        corrupted[4] ^= 0x05;
+        corrupted[5] ^= 0x06;
+        assert(!barcode::twod::rs_decode_gf2m(gf, corrupted, 10));
+    }
+
+    // Data Matrix GF(256, 0x12D, fcr=1)
+    {
+        const auto &gf = barcode::twod::GfField::datamatrix_256();
+        std::vector<int> data = {73, 66, 68, 129, 42, 99, 10, 20};
+        std::vector<int> cw;
+        rs_encode_gf2m(gf, data, 7, cw);
+        std::vector<int> corrupted = cw;
+        corrupted[1] ^= 0xAA;
+        corrupted[5] ^= 0x55;
+        corrupted[13] ^= 0x0F;
+        assert(barcode::twod::rs_decode_gf2m(gf, corrupted, 7));
+        assert(corrupted == cw);
+    }
+
+    // Aztec GF(64, 0x43, fcr=1) & GF(16, 0x13, fcr=1)
+    {
+        const auto &gf16 = barcode::twod::GfField::aztec_16();
+        std::vector<int> data = {0x5, 0xA};
+        std::vector<int> cw;
+        rs_encode_gf2m(gf16, data, 5, cw);
+        std::vector<int> corrupted = cw;
+        corrupted[0] ^= 0x3;
+        corrupted[4] ^= 0x9;
+        assert(barcode::twod::rs_decode_gf2m(gf16, corrupted, 5));
+        assert(corrupted == cw);
+    }
+    {
+        const auto &gf64 = barcode::twod::GfField::aztec_64();
+        std::vector<int> data = {1, 20, 33, 44, 55, 60};
+        std::vector<int> cw;
+        rs_encode_gf2m(gf64, data, 6, cw);
+        std::vector<int> corrupted = cw;
+        corrupted[2] ^= 0x1F;
+        corrupted[9] ^= 0x07;
+        assert(barcode::twod::rs_decode_gf2m(gf64, corrupted, 6));
+        assert(corrupted == cw);
+    }
+}
+
+void test_perspective_transform() {
+    const auto t = barcode::twod::PerspectiveTransform::quad_to_quad(
+        {0.0f, 0.0f}, {10.0f, 0.0f}, {10.0f, 10.0f}, {0.0f, 10.0f}, {2.0f, 3.0f}, {22.0f, 3.0f},
+        {24.0f, 25.0f}, {0.0f, 23.0f});
+    assert(t.valid);
+    const auto p0 = t.transform(0.0f, 0.0f);
+    const auto p2 = t.transform(10.0f, 10.0f);
+    assert(std::fabs(p0.x - 2.0f) < 0.01f && std::fabs(p0.y - 3.0f) < 0.01f);
+    assert(std::fabs(p2.x - 24.0f) < 0.01f && std::fabs(p2.y - 25.0f) < 0.01f);
+}
+
+void test_negative_noise() {
+    barcode_engine_t *engine = barcode_engine_create();
+    assert(engine != nullptr);
+    std::vector<uint8_t> noise(128u * 128u);
+    uint32_t state = 0x12345678u;
+    for (auto &px : noise) {
+        state = state * 1664525u + 1013904223u;
+        px = static_cast<uint8_t>(state >> 24);
+    }
+    barcode_result_list_t *results = nullptr;
+    const auto st = barcode_engine_decode_gray(engine, noise.data(), 128, 128, 128, &results);
+    assert(st == BARCODE_STATUS_NOT_FOUND);
+    assert(barcode_engine_get_result_count(results) == 0);
+    barcode_engine_free_results(results);
+    barcode_engine_destroy(engine);
+}
+
+} // namespace
+
+int main() {
+    test_format_registry();
+    test_rs_roundtrip();
+    test_perspective_transform();
+    test_negative_noise();
+    std::printf("test_2d_decoders: PASS\n");
+    return 0;
+}

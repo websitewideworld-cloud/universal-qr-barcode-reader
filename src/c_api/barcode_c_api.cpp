@@ -1,5 +1,10 @@
 #include "barcode/barcode.h"
 
+#include "../2d/aztec/aztec_decoder.hpp"
+#include "../2d/common/adaptive_threshold.hpp"
+#include "../2d/datamatrix/dm_decoder.hpp"
+#include "../2d/pdf417/pdf417_decoder.hpp"
+#include "../2d/qr/qr_decoder.hpp"
 #include "../decoders/code11/code11_decoder.hpp"
 #include "../decoders/code2of5/datalogic_2of5_decoder.hpp"
 #include "../decoders/code2of5/iata_2of5_decoder.hpp"
@@ -263,6 +268,23 @@ static bool try_structured_view(barcode_engine_t *engine, const barcode::GrayIma
     return false;
 }
 
+static bool run_2d_on_matrix(const barcode::twod::BitMatrix &bits, int32_t base_orient,
+                             barcode_result_list_t *list) {
+    const size_t before = list->storage.size();
+    std::vector<barcode::DecodedSymbol> syms;
+    barcode::twod::decode_qr_from_matrix(bits, base_orient, syms);
+    if (syms.empty()) {
+        barcode::twod::decode_micro_qr_from_matrix(bits, base_orient, syms);
+    }
+    barcode::twod::decode_datamatrix_from_matrix(bits, base_orient, syms);
+    barcode::twod::decode_aztec_from_matrix(bits, base_orient, syms);
+    barcode::twod::decode_pdf417_from_matrix(bits, base_orient, syms);
+    for (auto &s : syms) {
+        add_unique_symbol(list, std::move(s));
+    }
+    return list->storage.size() > before;
+}
+
 static barcode_status_t decode_gray_view(barcode_engine_t *engine,
                                          const barcode::GrayImageView &view,
                                          barcode_result_list_t **out_results) {
@@ -271,15 +293,36 @@ static barcode_status_t decode_gray_view(barcode_engine_t *engine,
         return BARCODE_STATUS_OUT_OF_MEMORY;
     }
 
-    // Stage 0 & 1: Native 0-deg full view (fast clean -> local adaptive -> median3 -> 4x subpixel)
+    // Fast RS-verified 2D pass (Otsu) before 1D so 2D symbols are never shadowed by 1D noise
     barcode::GrayImageView work_view = view;
     barcode::GrayImageView stripped;
     bool has_border = barcode::try_strip_outer_border(view, stripped);
 
-    if (!try_structured_view(engine, work_view, 0, false, list)) {
-        if (has_border) {
-            work_view = stripped;
-            try_structured_view(engine, work_view, 0, false, list);
+    if (work_view.width >= 11 && work_view.height >= 8) {
+        const barcode::twod::BitMatrix otsu = barcode::twod::binarize_otsu(work_view, false);
+        run_2d_on_matrix(otsu, 0, list);
+    }
+
+    // Stage 0 & 1: Native 0-deg full view (fast clean -> local adaptive -> median3 -> 4x subpixel)
+    if (list->storage.empty()) {
+        if (!try_structured_view(engine, work_view, 0, false, list)) {
+            if (has_border) {
+                work_view = stripped;
+                try_structured_view(engine, work_view, 0, false, list);
+            }
+        }
+    }
+
+    // Adaptive local-threshold & inverted 2D passes (shadows, uneven lighting, inverted symbols)
+    if (list->storage.empty() && work_view.width >= 11 && work_view.height >= 8) {
+        const barcode::twod::BitMatrix adapt = barcode::twod::binarize_adaptive(work_view, false);
+        if (!run_2d_on_matrix(adapt, 0, list)) {
+            const barcode::twod::BitMatrix inv_otsu = barcode::twod::binarize_otsu(work_view, true);
+            if (!run_2d_on_matrix(inv_otsu, 0, list)) {
+                const barcode::twod::BitMatrix inv_adapt =
+                    barcode::twod::binarize_adaptive(work_view, true);
+                run_2d_on_matrix(inv_adapt, 0, list);
+            }
         }
     }
 
@@ -657,6 +700,11 @@ size_t barcode_engine_get_supported_formats(barcode_format_t *out_formats, size_
         BARCODE_FORMAT_NEC_2_OF_5,
         BARCODE_FORMAT_UPU_ID_TAG,
         BARCODE_FORMAT_POSICODE,
+        BARCODE_FORMAT_QR_CODE,
+        BARCODE_FORMAT_MICRO_QR_CODE,
+        BARCODE_FORMAT_DATA_MATRIX,
+        BARCODE_FORMAT_AZTEC_CODE,
+        BARCODE_FORMAT_PDF417,
     };
     const size_t count = sizeof(kSupported) / sizeof(kSupported[0]);
     if (out_formats && max_formats > 0) {

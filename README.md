@@ -5,15 +5,17 @@
 [![License & Hygiene](https://github.com/websitewideworld-cloud/universal-qr-barcode-reader/actions/workflows/license-check.yml/badge.svg)](https://github.com/websitewideworld-cloud/universal-qr-barcode-reader/actions/workflows/license-check.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A standalone, **zero-dependency native C++17 barcode decoding engine** with a stable **C11 public API** (`include/barcode/`), built to extend an existing **81-format 1D barcode decoding foundation** with native **QR code and 2D barcode** support.
+A standalone, **zero-dependency native C++17 1D + 2D barcode decoding engine** with a stable **C11 public API** (`include/barcode/`), supporting **86 registered formats**: **81 1D/stacked/postal/pharmaceutical formats** plus **5 native 2D symbologies** (**QR Code Model 2**, **Micro QR Code**, **Data Matrix ECC 200 / Rect / DMRE**, **Aztec Code / Runes**, and **PDF417**).
 
-> **Status (`v0.0.0`)**: All **81 registered linear, stacked, pharmaceutical, and postal 1D barcode formats** are implemented and preserved from the original `universal-1d-barcode-decoder` foundation. **QR code and other 2D barcode decoders are planned and NOT yet implemented.** See [CHANGELOG.md](CHANGELOG.md).
+> **Status (`v0.0.0`)**: Native 1D (`1..81`) and 2D (`82..86`) decoders are implemented with zero third-party runtime dependencies. **Planned (not yet implemented)**: rMQR, QR Model 1, MicroPDF417, Compact PDF417, MaxiCode, DotCode, Han Xin, Grid Matrix, Code One, and GS1 Composite. See [2D_BARCODE_SYMBOLOGY_RESEARCH.md](docs/2D_BARCODE_SYMBOLOGY_RESEARCH.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ## Key Features
 
-- **Zero runtime third-party dependencies**: Pure C11/C++17 standard library core.
-- **81 registered `BARCODE_FORMAT_*` 1D formats**: 49 independent symbologies, 18 variants, 11 application conventions, and 3 character encoding modes — see [BARCODE_CAPABILITY_REFERENCE.md](docs/BARCODE_CAPABILITY_REFERENCE.md).
-- **2D / QR roadmap**: Architecture prepared to extend with native C++ QR and 2D decoders without breaking existing 1D decoding. (2D formats are not claimed as supported yet.)
+- **Zero runtime third-party dependencies**: Pure C11/C++17 standard library core with shared Reed–Solomon decoders over $GF(2^m)$ and $GF(929)$.
+- **86 registered `BARCODE_FORMAT_*` formats**:
+  - **81 1D formats**: 49 independent symbologies, 18 variants, 11 application conventions, and 3 character encoding modes.
+  - **5 native 2D symbologies**: QR Code Model 2 (V1–V40, L/M/Q/H), Micro QR (M1–M4), Data Matrix ECC 200 (Square + Rect + DMRE), Aztec Code (Compact + Full + Runes), and PDF417 (standard, mod-929 RS with erasures).
+- **Symbology vs. payload separation**: Wi-Fi, vCard, MeCard, URL, SMS, email, and payment URIs are treated as application-layer payloads, not separate format IDs — see [BARCODE_PAYLOAD_TYPES.md](docs/BARCODE_PAYLOAD_TYPES.md).
 - **Offline raw pixel-buffer decoding**: Accepts `GRAY8`, `RGB888`, `RGBA8888`, `BGR888`, and `BGRA8888` with row-stride support (no built-in PNG/JPEG parser).
 - **Multi-stage robustness pipeline**: Adaptive local thresholding, median-3 filtering, 4× subpixel sharpening, outer-border stripping, 90°/180°/270° rotation, gated ±15° skew deskew, inverted reflectance, and ordered weak fallbacks.
 - **Thread-safe & memory-hardened**: Zero mutable global state; concurrent decoding verified under Linux ASan + UBSan; 64-bit stride overflow check and 64 MP allocation cap.
@@ -86,7 +88,10 @@ Working standalone examples are in [`examples/c_consumer/`](examples/c_consumer/
 
 ## Real-World Performance & Limitations (Honest Summary)
 
-- **Clean validation**: **81 / 81** formats passing across Linux, Windows, and macOS CI (`48/81` strictly single-format; `33/81` share expected family/application-convention overlaps).
+- **2D validation (Android ARM64 `POCO_M2_Pro`)**:
+  - `bwip-js` independent 2D fixtures: **22 / 22 (100%)** exact payload match (QR 6/6, Micro QR 4/4, Data Matrix Square/Rect/DMRE 5/5, Aztec Compact/Full/Rune 4/4, PDF417 3/3).
+  - Independent `zxing_cpp` samples: QR **12/12**, Aztec **12/12**, Micro QR **10/11**, Data Matrix **10/11 valid** (`144x144_wrong` rejected), PDF417 **9/12**, negative `none-1` **3/3 rejected** (**78/84** overall).
+- **Clean 1D validation**: **81 / 81** formats passing across Linux and Windows CI (`48/81` strictly single-format; `33/81` share expected family/application-convention overlaps).
 - **Synthetic robustness (Android ARM64, 3,031 cases)**: Tier 1 **92.6%**, Tier 2 **80.6%**, Tier 3 **61.4%**, `random_noise` rejection **100.0%**, `truncated_65pct` rejection **41.2%**.
 - **Latency & memory (Android ARM64)**: `avg=10.996 ms`, `p50=5.824 ms`, `p95=36.081 ms`, `p99=88.892 ms`, peak RSS `4,256 KB`.
 - **Not yet tested on physical camera photographs**: Real-world photographic validation (`tests/camera_corpus/`) and manual Flutter camera/gallery device verification remain pending.
@@ -95,7 +100,10 @@ Working standalone examples are in [`examples/c_consumer/`](examples/c_consumer/
 
 | Guide | Description |
 |---|---|
-| [BARCODE_CAPABILITY_REFERENCE.md](docs/BARCODE_CAPABILITY_REFERENCE.md) | Complete 81-format table, industry uses, pixel/platform/validation matrices |
+| [2D_BARCODE_SYMBOLOGY_RESEARCH.md](docs/2D_BARCODE_SYMBOLOGY_RESEARCH.md) | Complete 2D symbology landscape, standards, licenses, and implementation status |
+| [BARCODE_PAYLOAD_TYPES.md](docs/BARCODE_PAYLOAD_TYPES.md) | Separation of barcode symbologies vs. payload types (Wi-Fi, vCard, URL, etc.) |
+| [THIRD_PARTY_BARCODE_RESEARCH.md](docs/THIRD_PARTY_BARCODE_RESEARCH.md) | Open-source repositories, pinned commits, licenses, and zero-dep provenance |
+| [BARCODE_CAPABILITY_REFERENCE.md](docs/BARCODE_CAPABILITY_REFERENCE.md) | Complete 1D/2D format table, industry uses, pixel/platform/validation matrices |
 | [INSTALLATION_AND_INTEGRATION.md](docs/INSTALLATION_AND_INTEGRATION.md) | Build, install, static/shared linking, Android NDK, C/C++ integration |
 | [API_USAGE_GUIDE.md](docs/API_USAGE_GUIDE.md) | Complete C API reference, ownership, error codes, C & C++17 examples |
 | [REAL_WORLD_APPLICATION_INTEGRATION.md](docs/REAL_WORLD_APPLICATION_INTEGRATION.md) | Architecture guide for desktop, mobile, POS, warehouse, and offline apps |
