@@ -3,8 +3,11 @@
 #include "../2d/aztec/aztec_decoder.hpp"
 #include "../2d/common/adaptive_threshold.hpp"
 #include "../2d/datamatrix/dm_decoder.hpp"
+#include "../2d/maxicode/maxicode_decoder.hpp"
+#include "../2d/micropdf417/micropdf417_decoder.hpp"
 #include "../2d/pdf417/pdf417_decoder.hpp"
 #include "../2d/qr/qr_decoder.hpp"
+#include "../2d/rmqr/rmqr_decoder.hpp"
 #include "../decoders/code11/code11_decoder.hpp"
 #include "../decoders/code2of5/datalogic_2of5_decoder.hpp"
 #include "../decoders/code2of5/iata_2of5_decoder.hpp"
@@ -279,6 +282,9 @@ static bool run_2d_on_matrix(const barcode::twod::BitMatrix &bits, int32_t base_
     barcode::twod::decode_datamatrix_from_matrix(bits, base_orient, syms);
     barcode::twod::decode_aztec_from_matrix(bits, base_orient, syms);
     barcode::twod::decode_pdf417_from_matrix(bits, base_orient, syms);
+    barcode::twod::decode_micropdf417_from_matrix(bits, base_orient, syms);
+    barcode::twod::decode_maxicode_from_matrix(bits, base_orient, syms);
+    barcode::twod::decode_rmqr_from_matrix(bits, base_orient, syms);
     for (auto &s : syms) {
         add_unique_symbol(list, std::move(s));
     }
@@ -705,6 +711,10 @@ size_t barcode_engine_get_supported_formats(barcode_format_t *out_formats, size_
         BARCODE_FORMAT_DATA_MATRIX,
         BARCODE_FORMAT_AZTEC_CODE,
         BARCODE_FORMAT_PDF417,
+        BARCODE_FORMAT_COMPACT_PDF417,
+        BARCODE_FORMAT_MAXICODE,
+        BARCODE_FORMAT_MICRO_PDF417,
+        BARCODE_FORMAT_RMQR_CODE,
     };
     const size_t count = sizeof(kSupported) / sizeof(kSupported[0]);
     if (out_formats && max_formats > 0) {

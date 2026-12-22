@@ -5,16 +5,16 @@
 [![License & Hygiene](https://github.com/websitewideworld-cloud/universal-qr-barcode-reader/actions/workflows/license-check.yml/badge.svg)](https://github.com/websitewideworld-cloud/universal-qr-barcode-reader/actions/workflows/license-check.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A standalone, **zero-dependency native C++17 1D + 2D barcode decoding engine** with a stable **C11 public API** (`include/barcode/`), supporting **86 registered formats**: **81 1D/stacked/postal/pharmaceutical formats** plus **5 native 2D symbologies** (**QR Code Model 2**, **Micro QR Code**, **Data Matrix ECC 200 / Rect / DMRE**, **Aztec Code / Runes**, and **PDF417**).
+A standalone, **zero-dependency native C++17 1D + 2D barcode decoding engine** with a stable **C11 public API** (`include/barcode/`), supporting **90 registered formats**: **81 1D/stacked/postal/pharmaceutical formats** plus **9 native 2D formats** (**QR Code Model 2**, **Micro QR Code**, **Data Matrix ECC 200 / Rect / DMRE**, **Aztec Code / Runes**, **PDF417**, **Compact/Truncated PDF417**, **MaxiCode**, **MicroPDF417**, and **rMQR Code**).
 
-> **Status (`v0.0.0`)**: Native 1D (`1..81`) and 2D (`82..86`) decoders are implemented with zero third-party runtime dependencies. **Planned (not yet implemented)**: rMQR, QR Model 1, MicroPDF417, Compact PDF417, MaxiCode, DotCode, Han Xin, Grid Matrix, Code One, and GS1 Composite. See [2D_BARCODE_SYMBOLOGY_RESEARCH.md](docs/2D_BARCODE_SYMBOLOGY_RESEARCH.md) and [CHANGELOG.md](CHANGELOG.md).
+> **Status (`v0.1.0`)**: Native 1D (`1..81`) and 2D (`82..90`) decoders are implemented with zero third-party runtime dependencies (**57 independent symbologies + 33 variants/conventions/modes**). **Planned (not yet implemented)**: QR Model 1, Macro PDF417, DotCode, Han Xin, Grid Matrix, Code One, and GS1 Composite. See [COMPLETE_SYMBOLOGY_AUDIT.md](docs/COMPLETE_SYMBOLOGY_AUDIT.md), [2D_BARCODE_SYMBOLOGY_RESEARCH.md](docs/2D_BARCODE_SYMBOLOGY_RESEARCH.md), and [CHANGELOG.md](CHANGELOG.md).
 
 ## Key Features
 
 - **Zero runtime third-party dependencies**: Pure C11/C++17 standard library core with shared Reed–Solomon decoders over $GF(2^m)$ and $GF(929)$.
-- **86 registered `BARCODE_FORMAT_*` formats**:
+- **90 registered `BARCODE_FORMAT_*` formats**:
   - **81 1D formats**: 49 independent symbologies, 18 variants, 11 application conventions, and 3 character encoding modes.
-  - **5 native 2D symbologies**: QR Code Model 2 (V1–V40, L/M/Q/H), Micro QR (M1–M4), Data Matrix ECC 200 (Square + Rect + DMRE), Aztec Code (Compact + Full + Runes), and PDF417 (standard, mod-929 RS with erasures).
+  - **9 native 2D formats**: QR Code Model 2 (V1–V40, L/M/Q/H), Micro QR (M1–M4), Data Matrix ECC 200 (Square + Rect + DMRE), Aztec Code (Compact + Full + Runes), PDF417 (standard, mod-929 RS with erasures), **Compact PDF417**, **MaxiCode** (Modes 2–6, $GF(2^6)$ RS), **MicroPDF417** (34 variants, RAPs, mod-929 RS), and **rMQR Code** (32 sizes R7×43–R17×139, EC M/H).
 - **Symbology vs. payload separation**: Wi-Fi, vCard, MeCard, URL, SMS, email, and payment URIs are treated as application-layer payloads, not separate format IDs — see [BARCODE_PAYLOAD_TYPES.md](docs/BARCODE_PAYLOAD_TYPES.md).
 - **Offline raw pixel-buffer decoding**: Accepts `GRAY8`, `RGB888`, `RGBA8888`, `BGR888`, and `BGRA8888` with row-stride support (no built-in PNG/JPEG parser).
 - **Multi-stage robustness pipeline**: Adaptive local thresholding, median-3 filtering, 4× subpixel sharpening, outer-border stripping, 90°/180°/270° rotation, gated ±15° skew deskew, inverted reflectance, and ordered weak fallbacks.
@@ -91,7 +91,8 @@ Working standalone examples are in [`examples/c_consumer/`](examples/c_consumer/
 - **2D validation (Android ARM64 `POCO_M2_Pro`)**:
   - `bwip-js` independent 2D fixtures: **22 / 22 (100%)** exact payload match (QR 6/6, Micro QR 4/4, Data Matrix Square/Rect/DMRE 5/5, Aztec Compact/Full/Rune 4/4, PDF417 3/3).
   - Independent `zxing_cpp` samples: QR **12/12**, Aztec **12/12**, Data Matrix **11/11 valid** (`144x144_wrong` rejected), PDF417 **11/12**, Micro QR **10/11**, negative `none-1` **3/3 rejected** (**81/84** overall).
-- **Clean 1D validation**: **81 / 81** formats passing across Linux and Windows CI (`48/81` strictly single-format; `33/81` share expected family/application-convention overlaps).
+  - Phase 4 `v0.1.0` independent 2D expansion (ARM64 `68976633`): Compact PDF417 (`bwip-js` **5/5**), MaxiCode (`zxing_cpp:maxicode-1` **9/9**, `bwip-js` **3/3**; `maxicode-2` camera photos 0/4), MicroPDF417 (`bwip-js` **5/5**, `zxing_cpp:micropdf417-1` **4/11**), rMQR (`bwip-js` **9/9**, `zxing_cpp:rmqrcode-1` **2/2** non-inverted).
+  - Clean 1D validation: **81 / 81** formats passing across Linux and Windows CI (`48/81` strictly single-format; `33/81` share expected family/application-convention overlaps).
 - **Synthetic robustness (Android ARM64, 3,031 cases)**: Tier 1 **92.6%**, Tier 2 **80.6%**, Tier 3 **61.4%**, `random_noise` rejection **100.0%**, `truncated_65pct` rejection **41.2%**.
 - **Latency & memory (Android ARM64)**: `avg=10.996 ms`, `p50=5.824 ms`, `p95=36.081 ms`, `p99=88.892 ms`, peak RSS `4,256 KB`.
 - **Not yet tested on physical camera photographs**: Real-world photographic validation (`tests/camera_corpus/`) and manual Flutter camera/gallery device verification remain pending.
@@ -100,6 +101,7 @@ Working standalone examples are in [`examples/c_consumer/`](examples/c_consumer/
 
 | Guide | Description |
 |---|---|
+| [COMPLETE_SYMBOLOGY_AUDIT.md](docs/COMPLETE_SYMBOLOGY_AUDIT.md) | Complete audit of all 90 registered formats, independent vs. variants, and evidence |
 | [2D_BARCODE_SYMBOLOGY_RESEARCH.md](docs/2D_BARCODE_SYMBOLOGY_RESEARCH.md) | Complete 2D symbology landscape, standards, licenses, and implementation status |
 | [BARCODE_PAYLOAD_TYPES.md](docs/BARCODE_PAYLOAD_TYPES.md) | Separation of barcode symbologies vs. payload types (Wi-Fi, vCard, URL, etc.) |
 | [THIRD_PARTY_BARCODE_RESEARCH.md](docs/THIRD_PARTY_BARCODE_RESEARCH.md) | Open-source repositories, pinned commits, licenses, and zero-dep provenance |

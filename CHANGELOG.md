@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.1.0] — Phase 4 Symbology Expansion (90 Registered Formats)
+
+Expands the native C++17 decoder library from **86 to 90 registered C API formats** (`IDs 1–86` preserved unchanged; `v0.0.0` release tag preserved untouched), adding **3 new independent 2D/stacked symbologies** and **1 standardized 2D variant**.
+
+### Added
+- `BARCODE_FORMAT_COMPACT_PDF417` (**87**, ISO/IEC 15438 §5.2.9): Standardized Compact/Truncated PDF417 variant in `src/2d/pdf417/pdf417_decoder.cpp`, reusing `kSymbolTable`, `rs_decode_mod929()`, and `decode_pdf417_stream()`. Verified `bwip-js` **5/5** on ARM64.
+- `BARCODE_FORMAT_MAXICODE` (**88**, ISO/IEC 16023): Original native C++17 decoder (`src/2d/maxicode/maxicode_decoder.{hpp,cpp}`) supporting fixed 30×33 hexagonal grid, Modes 2–6, $GF(2^6)$ Reed–Solomon (`GfField::aztec_64()`), Character Sets A–E, Shift/Latch, and ECI. Verified `zxing_cpp:maxicode-1` **9/9** and `bwip-js` **3/3** on ARM64 (`maxicode-2` camera photos 0/4 pending perspective/bullseye detector).
+- `BARCODE_FORMAT_MICRO_PDF417` (**89**, ISO/IEC 24728): Original native C++17 decoder (`src/2d/micropdf417/micropdf417_decoder.{hpp,cpp}`) covering all 34 symbol variants (1–4 columns, 4–44 rows), Left/Center/Right Row Address Patterns (RAP), and shared mod-929 RS + PDF417 stream decoding. Verified `bwip-js` **5/5** and `zxing_cpp:micropdf417-1` **4/11** on ARM64.
+- `BARCODE_FORMAT_RMQR_CODE` (**90**, ISO/IEC 23941): Original native C++17 decoder (`src/2d/rmqr/rmqr_decoder.{hpp,cpp}`) supporting all 32 sizes (R7×43–R17×139), EC M/H, BCH(18,6) format info, exact ISO/IEC 23941:2022 Table 3 CCI lengths, Numeric/Alphanumeric/Byte/Kanji/ECI/FNC1 decoding. Verified `bwip-js` **9/9** and `zxing_cpp:rmqrcode-1` **2/2** non-inverted on ARM64.
+- Added `docs/COMPLETE_SYMBOLOGY_AUDIT.md`, updated `docs/BARCODE_SYMBOLOGY_REGISTRY.md`, `tools/barcode_validation/run_validation.py`, `tests/unit/test_2d_decoders.cpp`, and Flutter FFI format mappings (`87–90`).
+
 ## [0.0.0] — Initial Public Pre-Release (1D + 2D Native Engine)
 
 Initial setup of **Universal QR Barcode Reader** as an independent project derived from the `universal-1d-barcode-decoder` foundation, preserving its stable public C API and **81 registered 1D barcode formats**, and adding **5 original zero-dependency native C++17 2D symbology decoders** (`IDs 82–86`).

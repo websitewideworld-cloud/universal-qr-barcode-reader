@@ -1,11 +1,11 @@
 # Canonical Barcode Symbology Registry
 
-This registry is the single source of truth for all **86 registered C API format identifiers** (`include/barcode/barcode_types.h`, IDs `1..86`), separating **independent symbologies** from **variants**, **application conventions**, and **character encoding modes**.
+This registry is the single source of truth for all **90 registered C API format identifiers** (`include/barcode/barcode_types.h`, IDs `1..90`), separating **independent symbologies** from **variants**, **application conventions**, and **character encoding modes**.
 
 ## Summary Counts
 - **1D Registered Formats (IDs 1–81)**: 81 (49 independent symbologies, 18 variants, 11 application conventions, 3 character encoding modes)
-- **2D Registered Formats (IDs 82–86)**: 5 (QR Code Model 2, Micro QR Code, Data Matrix ECC 200, Aztec Code, PDF417)
-- **Total Registered C API Formats**: **86**
+- **2D Registered Formats (IDs 82–90)**: 9 (8 independent symbologies + 1 standardized variant Compact PDF417)
+- **Total Registered C API Formats**: **90** (**57 independent symbologies** + **33 variants/conventions/modes**)
 
 ## 1. Independent 1D Symbologies (49)
 Code 128, Code 39, Code 93, Interleaved 2 of 5 (ITF), Standard Code 2 of 5, IATA Code 2 of 5, Data Logic Code 2 of 5, Industrial Code 2 of 5, Matrix 2 of 5, NEC Code 2 of 5, Codabar, EAN-13, EAN-8, UPC-A, UPC-E, MSI Plessey, UK Plessey, Plessey (Standard), Code 11, Telepen, Pharmacode One-Track, Pharmacode Two-Track, GS1 DataBar Omnidirectional, GS1 DataBar Limited, GS1 DataBar Expanded, GS1 DataBar Stacked, DX Film Edge, FIM, Channel Code, Flattermarken, BC412, USPS POSTNET, USPS PLANET, USPS Intelligent Mail (IMb), Royal Mail RM4SCC, Royal Mail Mailmark, Dutch Post KIX, Australia Post 4-State, Japan Post 4-State, Korea Post, Brazilian CEPNet, Codablock F, Code 16K, Code 49, Patch Code, Swiss Post 4-State, China Post, DAFT, PosiCode.
@@ -27,7 +27,11 @@ Code 39 Extended, Code 93 Extended, Telepen Numeric.
 | 83 | `BARCODE_FORMAT_MICRO_QR_CODE` | ISO/IEC 18004 | M1–M4, EC L/M/Q, Numeric/Alpha/Byte/Kanji | `bwip-js` **4/4**, `zxing_cpp:microqrcode-1` **10/11** | **Implemented and verified** |
 | 84 | `BARCODE_FORMAT_DATA_MATRIX` | ISO/IEC 16022 / 21471 | ECC 200 Square (10×10–144×144), Rectangular (8×18–16×48), DMRE (8×48–26×64), ASCII/C40/Text/X12/EDIFACT/Base256/FNC1/ECI | `bwip-js` **5/5**, `zxing_cpp:datamatrix-1` **10/11 valid** (`144x144_wrong` rejected) | **Implemented and verified** |
 | 85 | `BARCODE_FORMAT_AZTEC_CODE` | ISO/IEC 24778 | Compact (1–4), Full Range (1–32), Aztec Runes, Upper/Lower/Mixed/Punct/Digit/Byte/FNC1/ECI | `bwip-js` **4/4**, `zxing_cpp:aztec-1` **12/12** | **Implemented and verified** |
-| 86 | `BARCODE_FORMAT_PDF417` | ISO/IEC 15438 | Standard PDF417, EC 0–8, RS mod-929 with erasures, Text/Byte/Numeric compaction, 0°/90°/180°/270° | `bwip-js` **3/3**, `zxing_cpp:pdf417-1` **9/12** | **Implemented and verified** |
+| 86 | `BARCODE_FORMAT_PDF417` | ISO/IEC 15438 | Standard PDF417, EC 0–8, RS mod-929 with erasures, Text/Byte/Numeric compaction, 0°/90°/180°/270° | `bwip-js` **3/3**, `zxing_cpp:pdf417-1` **11/12** | **Implemented and verified** |
+| 87 | `BARCODE_FORMAT_COMPACT_PDF417` | ISO/IEC 15438 §5.2.9 | Compact/Truncated PDF417 variant (omits right row indicator + trailing stop pattern) | `bwip-js` **5/5** | **Implemented and verified** |
+| 88 | `BARCODE_FORMAT_MAXICODE` | ISO/IEC 16023 | Fixed 30×33 hexagonal grid, Modes 2–6, $GF(2^6)$ RS, Sets A–E, ECI | `zxing_cpp:maxicode-1` **9/9**, `bwip-js` **3/3** | **Implemented and verified** |
+| 89 | `BARCODE_FORMAT_MICRO_PDF417` | ISO/IEC 24728 | 1–4 cols, 4–44 rows (34 variants), LRAP/CRAP/RRAP, RS mod-929 | `bwip-js` **5/5**, `zxing_cpp:micropdf417-1` **4/11** | **Implemented with limited verification** |
+| 90 | `BARCODE_FORMAT_RMQR_CODE` | ISO/IEC 23941 | All 32 sizes (R7×43–R17×139), EC M/H, BCH(18,6) format info, Numeric/Alpha/Byte/Kanji/ECI/FNC1 | `bwip-js` **9/9**, `zxing_cpp:rmqrcode-1` **2/2** non-inverted | **Implemented and verified** |
 
 > **Application payloads** (Wi-Fi, vCard, MeCard, URL, SMS, email, payment URIs, etc.) are **not** registered as separate format IDs. See [`BARCODE_PAYLOAD_TYPES.md`](BARCODE_PAYLOAD_TYPES.md).
-> **Planned (not yet implemented)**: rMQR, QR Model 1, MicroPDF417, Macro PDF417, MaxiCode, DotCode, Han Xin, Grid Matrix, Code One, GS1/EAN Composite. See [`2D_BARCODE_SYMBOLOGY_RESEARCH.md`](2D_BARCODE_SYMBOLOGY_RESEARCH.md).
+> **Researched, not yet implemented**: QR Model 1, Macro PDF417, DotCode, Han Xin, Grid Matrix, Code One, GS1/EAN Composite. See [`COMPLETE_SYMBOLOGY_AUDIT.md`](COMPLETE_SYMBOLOGY_AUDIT.md) and [`2D_BARCODE_SYMBOLOGY_RESEARCH.md`](2D_BARCODE_SYMBOLOGY_RESEARCH.md).

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(UniversalQRBarcodeReader VERSION 0.0.0 LANGUAGES C CXX)
+project(UniversalQRBarcodeReader VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -83,6 +83,9 @@ add_library(universal_qr_barcode_reader ${BARCODE_LIB_TYPE}
     src/2d/datamatrix/dm_decoder.cpp
     src/2d/aztec/aztec_decoder.cpp
     src/2d/pdf417/pdf417_decoder.cpp
+    src/2d/maxicode/maxicode_decoder.cpp
+    src/2d/micropdf417/micropdf417_decoder.cpp
+    src/2d/rmqr/rmqr_decoder.cpp
 )
 add_library(UniversalQR::BarcodeReader ALIAS universal_qr_barcode_reader)
 set_target_properties(universal_qr_barcode_reader PROPERTIES EXPORT_NAME BarcodeReader)

@@ -27,6 +27,24 @@ bool decode_pdf417_image(const GrayImageView &view, std::vector<DecodedSymbol> &
 bool decode_pdf417_codewords(std::vector<int> codewords, int ec_count,
                              const std::vector<int> &erasures, DecodedSymbol &out_symbol);
 
+/**
+ * @brief Decodes a length-prefixed ISO/IEC 15438 PDF417/MicroPDF417 codeword stream
+ *        into raw payload bytes and text. Shared with the MicroPDF417 decoder.
+ */
+bool decode_pdf417_stream(const std::vector<int> &cw, std::vector<uint8_t> &out_payload,
+                          std::string &out_text);
+
+/**
+ * @brief Looks up a 17-bit PDF417 bar/space symbol pattern and returns its codeword
+ *        (0..928) and cluster (0, 3, 6), or -1 if invalid.
+ */
+int lookup_pdf417_symbol_codeword(uint32_t symbol_17bit, int &out_cluster);
+
+/**
+ * @brief Converts an 8-run PDF417 codeword bar/space sequence into a codeword and cluster.
+ */
+int pdf417_runs8_to_codeword(const int runs[8], int &out_cluster);
+
 } // namespace barcode::twod
 
 #endif // BARCODE_2D_PDF417_DECODER_HPP

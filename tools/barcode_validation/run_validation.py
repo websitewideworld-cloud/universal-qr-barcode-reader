@@ -145,6 +145,8 @@ ZXING_GENERATORS: dict[str, tuple[str, list[str]]] = {
     "BARCODE_FORMAT_DATA_MATRIX": ("DataMatrix", ["123456", "DataMatrix-ECC200"]),
     "BARCODE_FORMAT_AZTEC_CODE": ("Aztec", ["AZTEC123", "Hello, Aztec 2026!"]),
     "BARCODE_FORMAT_PDF417": ("PDF417", ["HELLO PDF417 WORLD", "1234567890123456"]),
+    "BARCODE_FORMAT_COMPACT_PDF417": ("CompactPDF417", ["HELLO COMPACT PDF417", "1234567890123456"]),
+    "BARCODE_FORMAT_MICRO_PDF417": ("MicroPDF417", ["HELLO MICROPDF417", "1234567890123456"]),
 }
 
 # Mapping of C API format -> (zint symbology id, [payloads])
@@ -227,6 +229,10 @@ ZINT_GENERATORS: dict[str, tuple[int, list[str]]] = {
     "BARCODE_FORMAT_DATA_MATRIX": (71, ["123456", "DataMatrix-ECC200"]),
     "BARCODE_FORMAT_AZTEC_CODE": (92, ["AZTEC123", "Hello, Aztec 2026!"]),
     "BARCODE_FORMAT_MICRO_QR_CODE": (97, ["12345", "AB123"]),
+    "BARCODE_FORMAT_COMPACT_PDF417": (56, ["HELLO COMPACT PDF417", "1234567890123456"]),
+    "BARCODE_FORMAT_MAXICODE": (57, ["HELLO MAXICODE MODE 4", "MODE 5 TEST 12345678"]),
+    "BARCODE_FORMAT_MICRO_PDF417": (84, ["HELLO MICROPDF417", "1234567890123456"]),
+    "BARCODE_FORMAT_RMQR_CODE": (145, ["HELLO RMQR", "1234567890"]),
 }
 
 ZINT_CASE_ARGS: dict[tuple[str, int], list[str]] = {
@@ -247,6 +253,14 @@ ZINT_CASE_ARGS: dict[tuple[str, int], list[str]] = {
     ("BARCODE_FORMAT_AZTEC_CODE", 1): ["--scale=4"],
     ("BARCODE_FORMAT_MICRO_QR_CODE", 0): ["--scale=4"],
     ("BARCODE_FORMAT_MICRO_QR_CODE", 1): ["--scale=4"],
+    ("BARCODE_FORMAT_COMPACT_PDF417", 0): ["--scale=3"],
+    ("BARCODE_FORMAT_COMPACT_PDF417", 1): ["--scale=3"],
+    ("BARCODE_FORMAT_MAXICODE", 0): ["--mode=4", "--scale=3"],
+    ("BARCODE_FORMAT_MAXICODE", 1): ["--mode=5", "--scale=3"],
+    ("BARCODE_FORMAT_MICRO_PDF417", 0): ["--scale=3"],
+    ("BARCODE_FORMAT_MICRO_PDF417", 1): ["--scale=3"],
+    ("BARCODE_FORMAT_RMQR_CODE", 0): ["--scale=4"],
+    ("BARCODE_FORMAT_RMQR_CODE", 1): ["--scale=4"],
 }
 
 # Zint 2.15 rejects 14-digit ITF-14 / 16-digit DataBar Limited inputs that Zint 2.16 accepts;

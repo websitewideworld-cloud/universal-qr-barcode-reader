@@ -69,8 +69,8 @@ std::string decode_base900_to_decimal(const std::vector<int> &digits) {
     return s;
 }
 
-bool decode_pdf417_stream(const std::vector<int> &cw, std::vector<uint8_t> &out_payload,
-                          std::string &out_text) {
+bool decode_pdf417_stream_impl(const std::vector<int> &cw, std::vector<uint8_t> &out_payload,
+                               std::string &out_text) {
     if (cw.empty()) {
         return false;
     }
@@ -463,6 +463,7 @@ void scan_pdf417_oriented(const BitMatrix &bits, int32_t base_orient,
         int row_count = -1;
         int ec_level = -1;
         int col_count = -1;
+        bool is_compact = false;
         bool operator<(const SymMeta &o) const {
             if (row_count != o.row_count) {
                 return row_count < o.row_count;
@@ -470,7 +471,10 @@ void scan_pdf417_oriented(const BitMatrix &bits, int32_t base_orient,
             if (ec_level != o.ec_level) {
                 return ec_level < o.ec_level;
             }
-            return col_count < o.col_count;
+            if (col_count != o.col_count) {
+                return col_count < o.col_count;
+            }
+            return is_compact < o.is_compact;
         }
     };
     std::map<SymMeta, std::map<int, std::vector<int>>> tables;
@@ -506,12 +510,14 @@ void scan_pdf417_oriented(const BitMatrix &bits, int32_t base_orient,
             std::vector<int> row_clusters;
             size_t pos = i + 16;
             size_t end_x_idx = pos;
+            bool saw_stop_pattern = false;
             while (pos + 8 <= runs.size()) {
                 float stop_mod = 0.0f;
                 if (pos + 9 <= runs.size() &&
                     match_pattern<9>(&runs[pos], kStopPattern, stop_mod) &&
                     std::fabs(stop_mod - start_mod) < start_mod * 0.7f) {
                     end_x_idx = pos + 8;
+                    saw_stop_pattern = true;
                     break;
                 }
                 int c_cluster = -1;
@@ -525,30 +531,33 @@ void scan_pdf417_oriented(const BitMatrix &bits, int32_t base_orient,
                 continue;
             }
 
-            // Check right row indicator (if standard non-compact PDF417)
+            // Check right row indicator (standard PDF417) vs Compact/Truncated PDF417
+            // (ISO/IEC 15438 5.2.9: omits right row indicator and full stop pattern).
             int data_end = static_cast<int>(row_cws.size());
             const int r_cw = row_cws.back();
             const int r_cluster = row_clusters.back();
             bool has_right_ind = false;
-            if (r_cw >= 0 && r_cluster == l_cluster) {
-                // In PDF417 right indicator has the SAME cluster as left indicator for row r:
-                // Actually: Left cluster = (r%3)*3.
-                // Right indicator encodes: row%3==0 -> col_count-1, row%3==1 -> row_count_hi,
-                // row%3==2 -> ec+row_count_lo Wait: ISO/IEC 15438 Table 1:
-                //   LRI(r%3==0) = 30*(r/3) + (numRows-1)/3
-                //   LRI(r%3==1) = 30*(r/3) + EC*3 + (numRows-1)%3
-                //   LRI(r%3==2) = 30*(r/3) + (numCols-1)
-                //   RRI(r%3==0) = 30*(r/3) + (numCols-1)
-                //   RRI(r%3==1) = 30*(r/3) + (numRows-1)/3
-                //   RRI(r%3==2) = 30*(r/3) + EC*3 + (numRows-1)%3
+            bool is_compact_row = false;
+            if (r_cw >= 0 && r_cluster == l_cluster && saw_stop_pattern) {
                 const int r_info = r_cw % 30;
                 if (l_cluster == 0) {
                     col_count = r_info + 1;
                 }
                 has_right_ind = true;
                 --data_end;
+            } else if (!saw_stop_pattern && pos + 8 > runs.size()) {
+                // Verify all remaining codewords match l_cluster (strict compact check).
+                int valid_cluster = 0;
+                for (size_t k = 0; k < row_cws.size(); ++k) {
+                    if (row_cws[k] >= 0 && row_clusters[k] == l_cluster) {
+                        ++valid_cluster;
+                    }
+                }
+                if (valid_cluster == static_cast<int>(row_cws.size())) {
+                    is_compact_row = true;
+                }
             }
-            if (!has_right_ind) {
+            if (!has_right_ind && !is_compact_row) {
                 continue;
             }
             if (col_count < 0) {
@@ -556,11 +565,9 @@ void scan_pdf417_oriented(const BitMatrix &bits, int32_t base_orient,
             }
             if (col_count >= 1 && col_count <= 30 && data_end == col_count && row_num_base >= 0 &&
                 row_num_base < 90) {
-                // Build a temporary meta row keyed by col_count & collect across rows
                 std::vector<int> data_slice(row_cws.begin(), row_cws.begin() + data_end);
-                // Store using a canonical bucket keyed by (col_count, x_start approx)
                 const int x_bucket = starts[i] / std::max(8, static_cast<int>(start_mod * 4.0f));
-                SymMeta key{col_count, x_bucket, 0};
+                SymMeta key{col_count, x_bucket, 0, is_compact_row};
                 auto &row_map = tables[key];
                 auto &dst = row_map[row_num_base];
                 if (dst.empty()) {
@@ -663,6 +670,10 @@ void scan_pdf417_oriented(const BitMatrix &bits, int32_t base_orient,
             }
             DecodedSymbol sym;
             if (decode_pdf417_codewords(flat, ec_count, erasures, sym)) {
+                if (key.is_compact) {
+                    sym.format = BARCODE_FORMAT_COMPACT_PDF417;
+                    sym.decoder_id = "compact_pdf417_native";
+                }
                 sym.orientation_degrees = base_orient;
                 sym.bounding_box = bboxes[key];
                 add_unique_pdf(out_symbols, std::move(sym));
@@ -673,6 +684,19 @@ void scan_pdf417_oriented(const BitMatrix &bits, int32_t base_orient,
 }
 
 } // namespace
+
+bool decode_pdf417_stream(const std::vector<int> &cw, std::vector<uint8_t> &out_payload,
+                          std::string &out_text) {
+    return decode_pdf417_stream_impl(cw, out_payload, out_text);
+}
+
+int lookup_pdf417_symbol_codeword(uint32_t symbol_17bit, int &out_cluster) {
+    return lookup_symbol_codeword(symbol_17bit, out_cluster);
+}
+
+int pdf417_runs8_to_codeword(const int runs[8], int &out_cluster) {
+    return runs8_to_codeword(runs, out_cluster);
+}
 
 bool decode_pdf417_codewords(std::vector<int> codewords, int ec_count,
                              const std::vector<int> &erasures, DecodedSymbol &out_symbol) {
@@ -686,7 +710,7 @@ bool decode_pdf417_codewords(std::vector<int> codewords, int ec_count,
     codewords.resize(static_cast<size_t>(data_len));
     std::vector<uint8_t> payload;
     std::string text;
-    if (!decode_pdf417_stream(codewords, payload, text)) {
+    if (!decode_pdf417_stream_impl(codewords, payload, text)) {
         return false;
     }
     out_symbol.format = BARCODE_FORMAT_PDF417;
