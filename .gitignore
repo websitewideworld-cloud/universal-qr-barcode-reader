@@ -1,0 +1,87 @@
+# Private work and upstream research
+/private/
+/research/
+/third_party/
+/Barcode_images/
+/upstream_repositories/
+/upstream_source_archives/
+/license_reviews/
+/research_reports/
+/experimental_builds/
+/decoder_comparisons/
+/external_test_images/
+/temporary_outputs/
+/benchmark_results/
+/agent_reports/
+/tests/test_images/
+/tests/decoder_results/
+
+# Build outputs
+/build/
+/cmake-build-*/
+/out/
+/dist/
+/install/
+/stage/
+/lib/
+/bin/
+
+# CMake
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+Makefile
+compile_commands.json
+
+# Compiler outputs
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dll
+*.dylib
+*.exe
+*.pdb
+*.ilk
+*.pch
+
+# Test outputs
+test-results/
+test-output/
+coverage/
+coverage_html/
+*.gcda
+*.gcno
+*.profraw
+*.profdata
+/tools/barcode_validation/results/
+/tests/test_vectors/generated/
+/tests/camera_corpus/images/
+/fuzz_corpus/
+crash-*
+leak-*
+
+# IDE and OS
+.vscode/
+.idea/
+.vs/
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+*.log
+*.bak
+*.swp
+*.orig
+
+# Generator tool caches
+node_modules/
+package-lock.json
+/tools/barcode_generator/dart_gen/pubspec.lock
+.dart_tool/
+__pycache__/
+*.pyc

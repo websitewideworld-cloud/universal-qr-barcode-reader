@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.pgm binary
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.c text diff=c
+*.h text diff=c
+*.cpp text diff=cpp
+*.hpp text diff=cpp

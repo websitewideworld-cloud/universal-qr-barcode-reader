@@ -1,0 +1,10 @@
+{
+  "name": "universal-qr-bwip-gen",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Independent bwip-js barcode fixture generator for Universal QR Barcode Reader validation",
+  "license": "MIT",
+  "dependencies": {
+    "bwip-js": "^4.11.4"
+  }
+}

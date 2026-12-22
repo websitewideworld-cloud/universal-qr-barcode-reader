@@ -1,0 +1,11 @@
+name: barcode_dart_generator
+description: Independent Dart barcode generator for Universal QR Barcode Reader validation.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+
+dependencies:
+  barcode: ^2.2.0
+  barcode_gen: ^0.1.0

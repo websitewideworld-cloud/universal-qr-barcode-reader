@@ -1,0 +1,36 @@
+#ifndef BARCODE_H
+#define BARCODE_H
+
+#include "barcode_types.h"
+#include "barcode_version.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+barcode_engine_t *barcode_engine_create(void);
+void barcode_engine_destroy(barcode_engine_t *engine);
+
+barcode_status_t barcode_engine_decode_gray(barcode_engine_t *engine, const uint8_t *gray_pixels,
+                                            int32_t width, int32_t height, int32_t row_stride,
+                                            barcode_result_list_t **out_results);
+
+barcode_status_t barcode_engine_decode_image(barcode_engine_t *engine, const uint8_t *pixels,
+                                             int32_t width, int32_t height, int32_t row_stride,
+                                             barcode_pixel_format_t pixel_format,
+                                             barcode_result_list_t **out_results);
+
+size_t barcode_engine_get_result_count(const barcode_result_list_t *results);
+
+barcode_status_t barcode_engine_get_result(const barcode_result_list_t *results, size_t index,
+                                           barcode_result_t *out_result);
+
+void barcode_engine_free_results(barcode_result_list_t *results);
+
+size_t barcode_engine_get_supported_formats(barcode_format_t *out_formats, size_t max_formats);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* BARCODE_H */

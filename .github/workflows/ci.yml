@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, develop, "feat/**", "fix/**" ]
+  pull_request:
+    branches: [ main, develop ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest, macos-latest ]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DBARCODE_BUILD_EXAMPLES=ON -DBARCODE_BUILD_TESTS=ON -DBARCODE_BUILD_SHARED=ON -DCMAKE_WINDOWS_EXPORT_ALL_SYMBOLS=ON
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Run CTest
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Install Zint (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then sudo apt-get update && sudo apt-get install -y zint; fi
+          if [ "$RUNNER_OS" = "macOS" ]; then brew install zint; fi
+
+      - name: Install bwip-js Generator
+        working-directory: tools/barcode_generator/bwip_gen
+        run: npm install --no-audit --no-fund --silent
+
+      - name: Run Automated C API Validation
+        run: |
+          python -m pip install --quiet zxing-cpp numpy reportlab pillow
+          python tools/barcode_validation/run_validation.py --all
+
+      - name: Run Robustness Smoke Suite
+        run: python tools/barcode_validation/robustness.py --suite smoke --json-out build/robustness_smoke.json
+
+      - name: Test CMake Install and External Consumers
+        shell: bash
+        run: |
+          cmake --install build --config Release --prefix "$PWD/install_prefix"
+          cmake -B build_c examples/c_consumer -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PWD/install_prefix"
+          cmake --build build_c --config Release
+          cmake -B build_cpp examples/cpp_consumer -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PWD/install_prefix"
+          cmake --build build_cpp --config Release
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp install_prefix/bin/*.dll build_c/Release/
+            cp install_prefix/bin/*.dll build_cpp/Release/
+            ./build_c/Release/c_consumer_example.exe
+            ./build_cpp/Release/cpp_consumer_example.exe
+          else
+            LD_LIBRARY_PATH="$PWD/install_prefix/lib" DYLD_LIBRARY_PATH="$PWD/install_prefix/lib" ./build_c/c_consumer_example
+            LD_LIBRARY_PATH="$PWD/install_prefix/lib" DYLD_LIBRARY_PATH="$PWD/install_prefix/lib" ./build_cpp/cpp_consumer_example
+          fi
+
+      - name: Upload test logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs-${{ matrix.os }}
+          path: build/Testing/Temporary/
+          if-no-files-found: ignore
+
+  sanitizers-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Configure with ASan and UBSan
+        run: cmake -B build_san -DCMAKE_BUILD_TYPE=Debug -DBARCODE_BUILD_TESTS=ON -DBARCODE_BUILD_EXAMPLES=OFF -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+
+      - name: Build security and thread tests
+        run: cmake --build build_san --target test_security_threads test_batch13_regressions test_c_api
+
+      - name: Run under ASan and UBSan
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          ./build_san/test_c_api
+          ./build_san/test_batch13_regressions
+          ./build_san/test_security_threads

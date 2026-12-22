@@ -1,0 +1,31 @@
+name: License and Repository Hygiene Check
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  license-and-hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Verify required governance and license files
+        run: |
+          for f in LICENSE NOTICE PROJECT_RULES.md AGENTS.md; do
+            test -f "$f" || { echo "Missing required file: $f"; exit 1; }
+          done
+
+      - name: Ensure no private or upstream files are tracked
+        run: |
+          if git ls-files | grep -E '^(private|research|third_party|upstream_repositories)/'; then
+            echo "ERROR: Private or upstream research files are tracked in Git!"
+            exit 1
+          fi
