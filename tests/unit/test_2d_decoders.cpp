@@ -295,7 +295,7 @@ void test_macro_pdf417() {
     // Macro control block 928: segment_index = base900(111, 100) -> 0, file_id = 001002 (1, 2)
     // Optional field 923, designator 1: segment_count = base900(111, 102) -> 2
     // Terminator 922 (is_last_segment = true)
-    const std::vector<int> cw = {13, 360, 77, 449, 928, 111, 100, 1, 2, 923, 1, 111, 102, 922};
+    const std::vector<int> cw = {14, 360, 77, 449, 928, 111, 100, 1, 2, 923, 1, 111, 102, 922};
     std::vector<uint8_t> payload;
     std::string text;
     barcode::MacroPdf417Info macro;

@@ -74,7 +74,9 @@ const CASES = [
   { format: 'BARCODE_FORMAT_MAXICODE', bcid: 'maxicode', payload: 'HELLO MAXICODE MODE 4', expected: 'HELLO MAXICODE MODE 4', noHeight: true, opts: { mode: 4, scale: 3 } },
   { format: 'BARCODE_FORMAT_MICRO_PDF417', bcid: 'micropdf417', payload: 'HELLO MICROPDF417', expected: 'HELLO MICROPDF417', noHeight: true, opts: { scale: 3 } },
   { format: 'BARCODE_FORMAT_RMQR_CODE', bcid: 'rectangularmicroqrcode', payload: 'HELLO RMQR', expected: 'HELLO RMQR', noHeight: true, opts: { version: 'R11x43', eclevel: 'M', scale: 4 } },
-  { format: 'BARCODE_FORMAT_DOTCODE', bcid: 'dotcode', payload: 'HELLO DOTCODE 2026', expected: 'HELLO DOTCODE 2026', noHeight: true, opts: { scale: 4 } }
+  { format: 'BARCODE_FORMAT_DOTCODE', bcid: 'dotcode', payload: 'HELLO DOTCODE 2026', expected: 'HELLO DOTCODE 2026', noHeight: true, opts: { scale: 4 } },
+  { format: 'BARCODE_FORMAT_HAN_XIN', bcid: 'hanxin', payload: 'HELLO HANXIN 2026', expected: 'HELLO HANXIN 2026', noHeight: true, opts: { scale: 4 } },
+  { format: 'BARCODE_FORMAT_CODE_ONE', bcid: 'codeone', payload: 'HELLO CODE ONE', expected: 'HELLO CODE ONE', noHeight: true, opts: { scale: 4 } }
 ];
 
 const manifest = [];

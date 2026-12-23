@@ -234,6 +234,9 @@ ZINT_GENERATORS: dict[str, tuple[int, list[str]]] = {
     "BARCODE_FORMAT_MICRO_PDF417": (84, ["HELLO MICROPDF417", "1234567890123456"]),
     "BARCODE_FORMAT_RMQR_CODE": (145, ["HELLO RMQR", "1234567890"]),
     "BARCODE_FORMAT_DOTCODE": (115, ["HELLO DOTCODE 2026", "1234567890123456"]),
+    "BARCODE_FORMAT_HAN_XIN": (116, ["HELLO HANXIN 2026", "1234567890123456"]),
+    "BARCODE_FORMAT_GRID_MATRIX": (142, ["HELLO GRIDMATRIX", "1234567890123456"]),
+    "BARCODE_FORMAT_CODE_ONE": (141, ["HELLO CODE ONE", "1234567890123456"]),
 }
 
 ZINT_CASE_ARGS: dict[tuple[str, int], list[str]] = {
@@ -264,6 +267,12 @@ ZINT_CASE_ARGS: dict[tuple[str, int], list[str]] = {
     ("BARCODE_FORMAT_RMQR_CODE", 1): ["--scale=4"],
     ("BARCODE_FORMAT_DOTCODE", 0): ["--scale=4"],
     ("BARCODE_FORMAT_DOTCODE", 1): ["--scale=4"],
+    ("BARCODE_FORMAT_HAN_XIN", 0): ["--scale=4"],
+    ("BARCODE_FORMAT_HAN_XIN", 1): ["--scale=4"],
+    ("BARCODE_FORMAT_GRID_MATRIX", 0): ["--scale=4"],
+    ("BARCODE_FORMAT_GRID_MATRIX", 1): ["--scale=4"],
+    ("BARCODE_FORMAT_CODE_ONE", 0): ["--scale=4"],
+    ("BARCODE_FORMAT_CODE_ONE", 1): ["--scale=4"],
 }
 
 # Zint 2.15 rejects 14-digit ITF-14 / 16-digit DataBar Limited inputs that Zint 2.16 accepts;
