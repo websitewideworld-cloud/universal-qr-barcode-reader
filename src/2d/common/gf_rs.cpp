@@ -541,7 +541,7 @@ bool rs_decode_mod929(std::vector<int> &codewords, int ec_count, const std::vect
 }
 
 bool rs_decode_mod113(std::vector<int> &codewords, int ec_count, const std::vector<int> &erasures) {
-    constexpr int kMod = 113;
+    static constexpr int kMod = 113;
     const int n = static_cast<int>(codewords.size());
     if (ec_count <= 0 || n <= ec_count || n > kMod) {
         return false;
