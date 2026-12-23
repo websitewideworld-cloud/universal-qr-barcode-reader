@@ -699,6 +699,27 @@ def generate_spec_cases() -> dict[str, list[tuple[str, str, bytes, int, int]]]:
         gb, w, h = _render_4state_gray(bars)
         cases.setdefault("BARCODE_FORMAT_UPU_ID_TAG", []).append(("spec:upu_s18d", pl, gb, w, h))
 
+    # 5. AIMD014 Grid Matrix Layer 1 (18x18) reference vector for "AB12cd34" (via Zint -b 142)
+    gm_rows = [
+        0x3F03F, 0x2F329, 0x390BD, 0x23329, 0x3903B, 0x3F03F,
+        0x00FC0, 0x0C8CC, 0x108CE, 0x16952, 0x04CD0, 0x00FC0,
+        0x3F03F, 0x2F3AB, 0x232A1, 0x3F1AD, 0x295A1, 0x3F03F,
+    ]
+    gm_scale, gm_pad = 6, 12
+    gm_w = 18 * gm_scale + 2 * gm_pad
+    gm_h = gm_w
+    gm_buf = bytearray([255] * (gm_w * gm_h))
+    for r, row_bits in enumerate(gm_rows):
+        for c in range(18):
+            if (row_bits >> (17 - c)) & 1:
+                for dy in range(gm_scale):
+                    ry = (gm_pad + r * gm_scale + dy) * gm_w
+                    for dx in range(gm_scale):
+                        gm_buf[ry + gm_pad + c * gm_scale + dx] = 0
+    cases.setdefault("BARCODE_FORMAT_GRID_MATRIX", []).append(
+        ("spec:aimd014_zint142", "AB12cd34", bytes(gm_buf), gm_w, gm_h)
+    )
+
     return cases
 
 
