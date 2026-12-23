@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:isolate';
-import 'dart:typed_data';
 import '../ffi/barcode_ffi.dart';
 import 'image_converter.dart';
 

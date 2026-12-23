@@ -331,9 +331,9 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
                         padding: const EdgeInsets.all(16),
                         constraints: const BoxConstraints(maxHeight: 200),
                         decoration: BoxDecoration(
-                          color: Colors.grey.shade900.withOpacity(0.92),
+                          color: Colors.grey.shade900.withValues(alpha: 0.92),
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: Colors.greenAccent.withOpacity(0.7)),
+                          border: Border.all(color: Colors.greenAccent.withValues(alpha: 0.7)),
                         ),
                         child: SingleChildScrollView(
                           child: Column(
@@ -410,10 +410,10 @@ class _OverlayPainter extends CustomPainter {
       ..addRect(Offset.zero & size)
       ..addRRect(RRect.fromRectAndRadius(rect, const Radius.circular(16)))
       ..fillType = PathFillType.evenOdd;
-    canvas.drawPath(maskPath, Paint()..color = Colors.black.withOpacity(0.45));
+    canvas.drawPath(maskPath, Paint()..color = Colors.black.withValues(alpha: 0.45));
 
     final borderPaint = Paint()
-      ..color = Colors.white.withOpacity(0.9)
+      ..color = Colors.white.withValues(alpha: 0.9)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3;
     canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(16)), borderPaint);
