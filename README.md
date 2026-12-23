@@ -5,16 +5,16 @@
 [![License & Hygiene](https://github.com/websitewideworld-cloud/universal-qr-barcode-reader/actions/workflows/license-check.yml/badge.svg)](https://github.com/websitewideworld-cloud/universal-qr-barcode-reader/actions/workflows/license-check.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A standalone, **zero-dependency native C++17 1D + 2D barcode decoding engine** with a stable **C11 public API** (`include/barcode/`), supporting **91 registered formats**: **81 1D/stacked/postal/pharmaceutical formats** plus **10 native 2D formats** (**QR Code Model 2**, **Micro QR Code**, **Data Matrix ECC 200 / Rect / DMRE**, **Aztec Code / Runes**, **PDF417**, **Compact/Truncated PDF417**, **MaxiCode**, **MicroPDF417**, **rMQR Code**, and **AIM DotCode**).
+A standalone, **zero-dependency native C++17 1D + 2D barcode decoding engine** with a stable **C11 public API** (`include/barcode/`), supporting **94 registered formats**: **81 1D/stacked/postal/pharmaceutical formats** plus **13 native 2D formats** (**QR Code Model 2**, **Micro QR Code**, **Data Matrix ECC 200 / Rect / DMRE**, **Aztec Code / Runes**, **PDF417** + **Macro PDF417 metadata**, **Compact/Truncated PDF417**, **MaxiCode**, **MicroPDF417**, **rMQR Code**, **AIM DotCode**, **Han Xin Code**, **Grid Matrix**, and **Code One**).
 
-> **Status (Phase 5 on `main`, above `v0.1.0`)**: Native 1D (`1..81`) and 2D (`82..91`) decoders are implemented with zero third-party runtime dependencies (**58 independent symbologies + 33 variants/conventions/modes**). **Planned (not yet implemented)**: QR Model 1, Macro PDF417, Han Xin, Grid Matrix, Code One, and GS1 Composite. See [COMPLETE_SYMBOLOGY_AUDIT.md](docs/COMPLETE_SYMBOLOGY_AUDIT.md), [2D_BARCODE_SYMBOLOGY_RESEARCH.md](docs/2D_BARCODE_SYMBOLOGY_RESEARCH.md), and [CHANGELOG.md](CHANGELOG.md).
+> **Status (Phase 6 on `main`, above `v0.1.0`)**: Native 1D (`1..81`) and 2D (`82..94`) decoders are implemented with zero third-party runtime dependencies (**61 independent symbologies + 33 variants/conventions/modes**). **Not yet implemented**: GS1 Composite (CC-A/B/C linked decoding), QR Model 1, Ultracode, JAB Code, SQRC, Frame QR. See [COMPLETE_SYMBOLOGY_AUDIT.md](docs/COMPLETE_SYMBOLOGY_AUDIT.md), [2D_BARCODE_SYMBOLOGY_RESEARCH.md](docs/2D_BARCODE_SYMBOLOGY_RESEARCH.md), and [CHANGELOG.md](CHANGELOG.md).
 
 ## Key Features
 
 - **Zero runtime third-party dependencies**: Pure C11/C++17 standard library core with shared Reed–Solomon decoders over $GF(2^m)$ and $GF(929)$.
-- **91 registered `BARCODE_FORMAT_*` formats**:
+- **94 registered `BARCODE_FORMAT_*` formats**:
   - **81 1D formats**: 49 independent symbologies, 18 variants, 11 application conventions, and 3 character encoding modes.
-  - **10 native 2D formats**: QR Code Model 2 (V1–V40, L/M/Q/H), Micro QR (M1–M4), Data Matrix ECC 200 (Square + Rect + DMRE), Aztec Code (Compact + Full + Runes), PDF417 (standard, mod-929 RS with erasures), **Compact PDF417**, **MaxiCode** (Modes 2–6, $GF(2^6)$ RS), **MicroPDF417** (34 variants, RAPs, mod-929 RS), **rMQR Code** (32 sizes R7×43–R17×139, EC M/H), and **AIM DotCode** (AIMD013 Rev. 4.0, even/odd folding, $GF(113)$ RS with erasures).
+  - **13 native 2D formats**: QR Code Model 2 (V1–V40, L/M/Q/H), Micro QR (M1–M4), Data Matrix ECC 200 (Square + Rect + DMRE), Aztec Code (Compact + Full + Runes), PDF417 (standard + Macro PDF417 `928`/`923`/`922` metadata API, mod-929 RS with erasures), **Compact PDF417**, **MaxiCode** (Modes 2–6, $GF(2^6)$ RS), **MicroPDF417** (34 variants, RAPs, mod-929 RS), **rMQR Code** (32 sizes R7×43–R17×139, EC M/H, inverted supported), **AIM DotCode** (AIMD013 Rev. 4.0, $GF(113)$ RS), **Han Xin Code** (ISO/IEC 20830:2021 V1–V84, L1–L4, $GF(2^8)$ poly `0x163` RS), **Grid Matrix** (AIMD014 layers 1–13, $GF(2^7)$ RS), and **Code One** (Versions A–H, ASCII/C40/Text/EDI/Byte/Decimal).
 - **Symbology vs. payload separation**: Wi-Fi, vCard, MeCard, URL, SMS, email, and payment URIs are treated as application-layer payloads, not separate format IDs — see [BARCODE_PAYLOAD_TYPES.md](docs/BARCODE_PAYLOAD_TYPES.md).
 - **Offline raw pixel-buffer decoding**: Accepts `GRAY8`, `RGB888`, `RGBA8888`, `BGR888`, and `BGRA8888` with row-stride support (no built-in PNG/JPEG parser).
 - **Multi-stage robustness pipeline**: Adaptive local thresholding, median-3 filtering, 4× subpixel sharpening, outer-border stripping, 90°/180°/270° rotation, gated ±15° skew deskew, inverted reflectance, and ordered weak fallbacks.
@@ -92,7 +92,8 @@ Working standalone examples are in [`examples/c_consumer/`](examples/c_consumer/
   - `bwip-js` independent 2D fixtures: **22 / 22 (100%)** exact payload match (QR 6/6, Micro QR 4/4, Data Matrix Square/Rect/DMRE 5/5, Aztec Compact/Full/Rune 4/4, PDF417 3/3).
   - Independent `zxing_cpp` samples: QR **12/12**, Aztec **12/12**, Data Matrix **11/11 valid** (`144x144_wrong` rejected), PDF417 **11/12**, Micro QR **10/11**, negative `none-1` **3/3 rejected** (**81/84** overall).
   - Phase 4 `v0.1.0` independent 2D expansion (ARM64 `68976633`): Compact PDF417 (`bwip-js` **5/5**), MaxiCode (`zxing_cpp:maxicode-1` **9/9**, `bwip-js` **3/3**; `maxicode-2` camera photos 0/4), MicroPDF417 (`bwip-js` **5/5**, `zxing_cpp:micropdf417-1` **4/11**), rMQR (`bwip-js` **9/9**, `zxing_cpp:rmqrcode-1` **2/2** non-inverted).
-  - Phase 5 AIM DotCode (`bwip-js` **5/5** synthetic PGMs on ARM64 `68976633`, covering even/odd folding, corner-dot wraparound, Masks 0/1/2, Code Sets B/C, Shift/Latch). Camera-photo validation pending.
+  - Phase 5 AIM DotCode (`bwip-js` **5/5** synthetic PGMs on ARM64 `68976633`). Camera-photo validation pending.
+  - Phase 6 on Android ARM64 `68976633`: **Han Xin Code** (`bwip-js` **2/2** + `zint` **4/4** = **6/6** exact), **Grid Matrix** (`zint` **5/5** exact), **Code One** (`bwip-js` **2/2** + `zint` **3/3** = **5/5** exact, Versions A–C incl. Decimal mode), **rMQR inverted** fixed (**12/12** total: `bwip-js` 9/9 + `zxing_cpp:rmqrcode-1` 3/3), **Macro PDF417** `928`/`923`/`922` metadata API (`barcode_engine_get_macro_pdf417_info()`) + real 2-segment Zint payload decode (`macro_pdf_1..2`).
   - Clean 1D validation: **81 / 81** formats passing across Linux and Windows CI (`48/81` strictly single-format; `33/81` share expected family/application-convention overlaps).
 - **Synthetic robustness (Android ARM64, 3,031 cases)**: Tier 1 **92.6%**, Tier 2 **80.6%**, Tier 3 **61.4%**, `random_noise` rejection **100.0%**, `truncated_65pct` rejection **41.2%**.
 - **Latency & memory (Android ARM64)**: `avg=10.996 ms`, `p50=5.824 ms`, `p95=36.081 ms`, `p99=88.892 ms`, peak RSS `4,256 KB`.
@@ -102,7 +103,7 @@ Working standalone examples are in [`examples/c_consumer/`](examples/c_consumer/
 
 | Guide | Description |
 |---|---|
-| [COMPLETE_SYMBOLOGY_AUDIT.md](docs/COMPLETE_SYMBOLOGY_AUDIT.md) | Complete audit of all 91 registered formats, independent vs. variants, and evidence |
+| [COMPLETE_SYMBOLOGY_AUDIT.md](docs/COMPLETE_SYMBOLOGY_AUDIT.md) | Complete audit of all 94 registered formats, independent vs. variants, and evidence |
 | [2D_BARCODE_SYMBOLOGY_RESEARCH.md](docs/2D_BARCODE_SYMBOLOGY_RESEARCH.md) | Complete 2D symbology landscape, standards, licenses, and implementation status |
 | [BARCODE_PAYLOAD_TYPES.md](docs/BARCODE_PAYLOAD_TYPES.md) | Separation of barcode symbologies vs. payload types (Wi-Fi, vCard, URL, etc.) |
 | [THIRD_PARTY_BARCODE_RESEARCH.md](docs/THIRD_PARTY_BARCODE_RESEARCH.md) | Open-source repositories, pinned commits, licenses, and zero-dep provenance |

@@ -15,11 +15,12 @@ namespace {
 
 void test_format_registry() {
     const size_t n = barcode_engine_get_supported_formats(nullptr, 0);
-    assert(n == 91);
+    assert(n == 94);
     std::vector<barcode_format_t> fmts(n);
-    assert(barcode_engine_get_supported_formats(fmts.data(), n) == 91);
+    assert(barcode_engine_get_supported_formats(fmts.data(), n) == 94);
     bool has_qr = false, has_mqr = false, has_dm = false, has_az = false, has_pdf = false;
     bool has_cpdf = false, has_maxi = false, has_mpdf = false, has_rmqr = false, has_dc = false;
+    bool has_hx = false, has_gm = false, has_c1 = false;
     for (auto f : fmts) {
         if (f == BARCODE_FORMAT_QR_CODE) {
             has_qr = true;
@@ -41,10 +42,16 @@ void test_format_registry() {
             has_rmqr = true;
         } else if (f == BARCODE_FORMAT_DOTCODE) {
             has_dc = true;
+        } else if (f == BARCODE_FORMAT_HAN_XIN) {
+            has_hx = true;
+        } else if (f == BARCODE_FORMAT_GRID_MATRIX) {
+            has_gm = true;
+        } else if (f == BARCODE_FORMAT_CODE_ONE) {
+            has_c1 = true;
         }
     }
     assert(has_qr && has_mqr && has_dm && has_az && has_pdf && has_cpdf && has_maxi && has_mpdf &&
-           has_rmqr && has_dc);
+           has_rmqr && has_dc && has_hx && has_gm && has_c1);
 }
 
 void rs_encode_gf2m(const barcode::twod::GfField &f, const std::vector<int> &data, int ec_count,
@@ -282,6 +289,26 @@ void test_rs_mod113_roundtrip() {
     }
 }
 
+void test_macro_pdf417() {
+    // Exact ISO/IEC 15438 §5.4.4 encoding matching Zint --structapp="1,2,001002":
+    // Text: "MACRO" (360, 77, 449)
+    // Macro control block 928: segment_index = base900(111, 100) -> 0, file_id = 001002 (1, 2)
+    // Optional field 923, designator 1: segment_count = base900(111, 102) -> 2
+    // Terminator 922 (is_last_segment = true)
+    const std::vector<int> cw = {13, 360, 77, 449, 928, 111, 100, 1, 2, 923, 1, 111, 102, 922};
+    std::vector<uint8_t> payload;
+    std::string text;
+    barcode::MacroPdf417Info macro;
+    assert(barcode::twod::decode_pdf417_stream_with_macro(cw, payload, text, macro));
+    assert(text == "MACRO");
+    assert(macro.present);
+    assert(macro.segment_index == 0);
+    assert(macro.file_id == "001002");
+    assert(macro.segment_count == 2);
+    assert(macro.is_last_segment);
+    assert(macro.filename.empty());
+}
+
 void test_negative_noise() {
     barcode_engine_t *engine = barcode_engine_create();
     assert(engine != nullptr);
@@ -306,6 +333,7 @@ int main() {
     test_rs_roundtrip();
     test_rs_mod929_erasures();
     test_rs_mod113_roundtrip();
+    test_macro_pdf417();
     test_perspective_transform();
     test_negative_noise();
     std::printf("test_2d_decoders: PASS\n");

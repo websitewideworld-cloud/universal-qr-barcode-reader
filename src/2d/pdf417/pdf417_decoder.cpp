@@ -8,6 +8,8 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <map>
 #include <string>
@@ -70,7 +72,10 @@ std::string decode_base900_to_decimal(const std::vector<int> &digits) {
 }
 
 bool decode_pdf417_stream_impl(const std::vector<int> &cw, std::vector<uint8_t> &out_payload,
-                               std::string &out_text) {
+                               std::string &out_text, MacroPdf417Info *out_macro = nullptr) {
+    if (out_macro) {
+        *out_macro = MacroPdf417Info{};
+    }
     if (cw.empty()) {
         return false;
     }
@@ -282,8 +287,169 @@ bool decode_pdf417_stream_impl(const std::vector<int> &cw, std::vector<uint8_t> 
             if (idx < length) {
                 ++idx;
             }
-        } else if (c == kMacroPdf417ControlBlock || c == kMacroPdf417Terminator ||
-                   c == kBeginMacroPdf417OptionalField) {
+        } else if (c == kMacroPdf417ControlBlock) {
+            // ISO/IEC 15438 §5.4.4 Macro PDF417 Control Block
+            if (out_macro && idx + 2 <= length) {
+                MacroPdf417Info info;
+                info.present = true;
+                // Segment Index (2 codewords in base-900 numeric compaction, ISO/IEC 15438 §5.4.4)
+                const std::vector<int> seg_cws = {cw[static_cast<size_t>(idx)],
+                                                  cw[static_cast<size_t>(idx + 1)]};
+                idx += 2;
+                if (seg_cws[0] < 900 && seg_cws[1] < 900) {
+                    const std::string seg_str = decode_base900_to_decimal(seg_cws);
+                    if (!seg_str.empty()) {
+                        info.segment_index =
+                            static_cast<int32_t>(std::strtol(seg_str.c_str(), nullptr, 10));
+                    }
+                }
+                // File ID: variable number of codewords < 900 formatted as decimal triples
+                while (idx < length && cw[static_cast<size_t>(idx)] < 900) {
+                    char buf[8];
+                    std::snprintf(buf, sizeof(buf), "%03d", cw[static_cast<size_t>(idx++)]);
+                    info.file_id += buf;
+                }
+                // Optional fields (923 + designator 0..6) and terminator (922)
+                auto decode_opt_text = [&](int &p) -> std::string {
+                    std::vector<int> sub;
+                    while (p < length && cw[static_cast<size_t>(p)] < 900) {
+                        sub.push_back(cw[static_cast<size_t>(p)] / 30);
+                        sub.push_back(cw[static_cast<size_t>(p)] % 30);
+                        ++p;
+                    }
+                    std::string res;
+                    TextMode m = TextMode::ALPHA;
+                    TextMode pr = TextMode::ALPHA;
+                    for (int s : sub) {
+                        if (s < 0 || s >= 30) {
+                            continue;
+                        }
+                        switch (m) {
+                        case TextMode::ALPHA:
+                            if (s < 26)
+                                res.push_back(static_cast<char>('A' + s));
+                            else if (s == 26)
+                                res.push_back(' ');
+                            else if (s == 27)
+                                m = TextMode::LOWER;
+                            else if (s == 28)
+                                m = TextMode::MIXED;
+                            else {
+                                pr = m;
+                                m = TextMode::PUNCT_SHIFT;
+                            }
+                            break;
+                        case TextMode::LOWER:
+                            if (s < 26)
+                                res.push_back(static_cast<char>('a' + s));
+                            else if (s == 26)
+                                res.push_back(' ');
+                            else if (s == 27) {
+                                pr = m;
+                                m = TextMode::ALPHA_SHIFT;
+                            } else if (s == 28)
+                                m = TextMode::MIXED;
+                            else {
+                                pr = m;
+                                m = TextMode::PUNCT_SHIFT;
+                            }
+                            break;
+                        case TextMode::MIXED:
+                            if (s < 25)
+                                res.push_back(kMixedChars[s]);
+                            else if (s == 25)
+                                m = TextMode::PUNCT;
+                            else if (s == 26)
+                                res.push_back(' ');
+                            else if (s == 27)
+                                m = TextMode::LOWER;
+                            else if (s == 28)
+                                m = TextMode::ALPHA;
+                            else {
+                                pr = m;
+                                m = TextMode::PUNCT_SHIFT;
+                            }
+                            break;
+                        case TextMode::PUNCT:
+                            if (s < 29)
+                                res.push_back(kPunctChars[s]);
+                            else
+                                m = TextMode::ALPHA;
+                            break;
+                        case TextMode::ALPHA_SHIFT:
+                            m = pr;
+                            if (s < 26)
+                                res.push_back(static_cast<char>('A' + s));
+                            else if (s == 26)
+                                res.push_back(' ');
+                            break;
+                        case TextMode::PUNCT_SHIFT:
+                            m = pr;
+                            if (s < 29)
+                                res.push_back(kPunctChars[s]);
+                            break;
+                        }
+                    }
+                    return res;
+                };
+                auto decode_opt_numeric = [&](int &p) -> std::string {
+                    std::vector<int> chunk;
+                    while (p < length && cw[static_cast<size_t>(p)] < 900) {
+                        chunk.push_back(cw[static_cast<size_t>(p++)]);
+                    }
+                    return chunk.empty() ? std::string() : decode_base900_to_decimal(chunk);
+                };
+                while (idx < length) {
+                    const int tag = cw[static_cast<size_t>(idx++)];
+                    if (tag == kMacroPdf417Terminator) {
+                        info.is_last_segment = true;
+                        break;
+                    }
+                    if (tag != kBeginMacroPdf417OptionalField || idx >= length) {
+                        break;
+                    }
+                    const int desig = cw[static_cast<size_t>(idx++)];
+                    if (desig == 0) {
+                        info.filename = decode_opt_text(idx);
+                    } else if (desig == 1) {
+                        std::vector<int> cnt_cws;
+                        while (idx < length && cw[static_cast<size_t>(idx)] < 900) {
+                            cnt_cws.push_back(cw[static_cast<size_t>(idx++)]);
+                        }
+                        if (!cnt_cws.empty()) {
+                            const std::string cnt_str = decode_base900_to_decimal(cnt_cws);
+                            if (!cnt_str.empty()) {
+                                info.segment_count =
+                                    static_cast<int32_t>(std::strtol(cnt_str.c_str(), nullptr, 10));
+                            }
+                        }
+                    } else if (desig == 2) {
+                        info.timestamp = decode_opt_numeric(idx);
+                    } else if (desig == 3) {
+                        info.sender = decode_opt_text(idx);
+                    } else if (desig == 4) {
+                        info.addressee = decode_opt_text(idx);
+                    } else if (desig == 5) {
+                        const std::string fs = decode_opt_numeric(idx);
+                        if (!fs.empty()) {
+                            info.file_size = std::strtoll(fs.c_str(), nullptr, 10);
+                        }
+                    } else if (desig == 6) {
+                        const std::string cs = decode_opt_numeric(idx);
+                        if (!cs.empty()) {
+                            info.checksum =
+                                static_cast<int32_t>(std::strtol(cs.c_str(), nullptr, 10));
+                        }
+                    } else {
+                        while (idx < length && cw[static_cast<size_t>(idx)] < 900) {
+                            ++idx;
+                        }
+                    }
+                }
+                *out_macro = std::move(info);
+            }
+            break;
+        } else if (c == kMacroPdf417Terminator || c == kBeginMacroPdf417OptionalField) {
             break;
         }
     }
@@ -687,7 +853,12 @@ void scan_pdf417_oriented(const BitMatrix &bits, int32_t base_orient,
 
 bool decode_pdf417_stream(const std::vector<int> &cw, std::vector<uint8_t> &out_payload,
                           std::string &out_text) {
-    return decode_pdf417_stream_impl(cw, out_payload, out_text);
+    return decode_pdf417_stream_impl(cw, out_payload, out_text, nullptr);
+}
+
+bool decode_pdf417_stream_with_macro(const std::vector<int> &cw, std::vector<uint8_t> &out_payload,
+                                     std::string &out_text, MacroPdf417Info &out_macro) {
+    return decode_pdf417_stream_impl(cw, out_payload, out_text, &out_macro);
 }
 
 int lookup_pdf417_symbol_codeword(uint32_t symbol_17bit, int &out_cluster) {
@@ -710,13 +881,15 @@ bool decode_pdf417_codewords(std::vector<int> codewords, int ec_count,
     codewords.resize(static_cast<size_t>(data_len));
     std::vector<uint8_t> payload;
     std::string text;
-    if (!decode_pdf417_stream_impl(codewords, payload, text)) {
+    MacroPdf417Info macro;
+    if (!decode_pdf417_stream_impl(codewords, payload, text, &macro)) {
         return false;
     }
     out_symbol.format = BARCODE_FORMAT_PDF417;
     out_symbol.payload = std::move(payload);
     out_symbol.text = std::move(text);
     out_symbol.decoder_id = "pdf417_native";
+    out_symbol.macro_pdf417 = std::move(macro);
     return true;
 }
 

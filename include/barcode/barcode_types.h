@@ -120,7 +120,10 @@ typedef enum barcode_format {
     BARCODE_FORMAT_MAXICODE = 88,
     BARCODE_FORMAT_MICRO_PDF417 = 89,
     BARCODE_FORMAT_RMQR_CODE = 90,
-    BARCODE_FORMAT_DOTCODE = 91
+    BARCODE_FORMAT_DOTCODE = 91,
+    BARCODE_FORMAT_HAN_XIN = 92,
+    BARCODE_FORMAT_GRID_MATRIX = 93,
+    BARCODE_FORMAT_CODE_ONE = 94
 } barcode_format_t;
 
 typedef struct barcode_rect {
@@ -139,6 +142,24 @@ typedef struct barcode_result {
     barcode_rect_t bounding_box;
     const char *decoder_id;
 } barcode_result_t;
+
+/**
+ * @brief Backward-compatible Macro PDF417 metadata (ISO/IEC 15438 §5.4.4).
+ * Strings point into the owning barcode_result_list_t and remain valid until
+ * barcode_engine_free_results() is called.
+ */
+typedef struct barcode_macro_pdf417_info {
+    int32_t segment_index;
+    int32_t segment_count; /* -1 if not present */
+    int32_t is_last_segment;
+    const char *file_id;
+    const char *filename;  /* NULL if not present */
+    const char *timestamp; /* NULL if not present */
+    const char *sender;    /* NULL if not present */
+    const char *addressee; /* NULL if not present */
+    int64_t file_size;     /* -1 if not present */
+    int32_t checksum;      /* -1 if not present */
+} barcode_macro_pdf417_info_t;
 
 #ifdef __cplusplus
 }

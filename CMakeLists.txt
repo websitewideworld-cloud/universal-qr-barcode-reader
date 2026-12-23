@@ -87,6 +87,9 @@ add_library(universal_qr_barcode_reader ${BARCODE_LIB_TYPE}
     src/2d/micropdf417/micropdf417_decoder.cpp
     src/2d/rmqr/rmqr_decoder.cpp
     src/2d/dotcode/dotcode_decoder.cpp
+    src/2d/hanxin/hanxin_decoder.cpp
+    src/2d/gridmatrix/gridmatrix_decoder.cpp
+    src/2d/codeone/codeone_decoder.cpp
 )
 add_library(UniversalQR::BarcodeReader ALIAS universal_qr_barcode_reader)
 set_target_properties(universal_qr_barcode_reader PROPERTIES EXPORT_NAME BarcodeReader)

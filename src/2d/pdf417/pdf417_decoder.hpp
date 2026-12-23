@@ -35,6 +35,13 @@ bool decode_pdf417_stream(const std::vector<int> &cw, std::vector<uint8_t> &out_
                           std::string &out_text);
 
 /**
+ * @brief Decodes a length-prefixed PDF417 codeword stream and extracts optional
+ *        Macro PDF417 control block metadata (ISO/IEC 15438 §5.4.4).
+ */
+bool decode_pdf417_stream_with_macro(const std::vector<int> &cw, std::vector<uint8_t> &out_payload,
+                                     std::string &out_text, MacroPdf417Info &out_macro);
+
+/**
  * @brief Looks up a 17-bit PDF417 bar/space symbol pattern and returns its codeword
  *        (0..928) and cluster (0, 3, 6), or -1 if invalid.
  */

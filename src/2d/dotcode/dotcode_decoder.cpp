@@ -429,6 +429,24 @@ bool decode_dotcode_module_matrix(const BitMatrix &modules, DecodedSymbol &out_s
         return false;
     }
 
+    // DotCode dots sit strictly on even parity (col + row) % 2 == 0;
+    // reject matrices with significant dark noise on odd-parity (non-dot) positions.
+    int odd_dark = 0;
+    int odd_total = 0;
+    for (int row = 0; row < h; ++row) {
+        for (int col = 0; col < w; ++col) {
+            if ((col + row) & 1) {
+                ++odd_total;
+                if (modules.get(col, row)) {
+                    ++odd_dark;
+                }
+            }
+        }
+    }
+    if (odd_total > 0 && odd_dark * 20 > odd_total) {
+        return false;
+    }
+
     const int n_dots = (w * h) / 2;
     if (n_dots < 20) {
         return false;

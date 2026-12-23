@@ -11,6 +11,20 @@ namespace barcode {
 
 struct GrayImageView;
 
+struct MacroPdf417Info {
+    bool present = false;
+    int32_t segment_index = 0;
+    int32_t segment_count = -1;
+    bool is_last_segment = false;
+    std::string file_id;
+    std::string filename;
+    std::string timestamp;
+    std::string sender;
+    std::string addressee;
+    int64_t file_size = -1;
+    int32_t checksum = -1;
+};
+
 struct DecodedSymbol {
     barcode_format_t format = BARCODE_FORMAT_UNKNOWN;
     std::vector<uint8_t> payload;
@@ -18,6 +32,7 @@ struct DecodedSymbol {
     int32_t orientation_degrees = 0;
     barcode_rect_t bounding_box{0, 0, 0, 0};
     std::string decoder_id;
+    MacroPdf417Info macro_pdf417;
 };
 
 class OneDDecoder {

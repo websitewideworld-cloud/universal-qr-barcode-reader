@@ -25,6 +25,14 @@ size_t barcode_engine_get_result_count(const barcode_result_list_t *results);
 barcode_status_t barcode_engine_get_result(const barcode_result_list_t *results, size_t index,
                                            barcode_result_t *out_result);
 
+/**
+ * @brief Retrieves Macro PDF417 segment metadata for result `index`, if present.
+ * Returns BARCODE_STATUS_OK when metadata exists, BARCODE_STATUS_NOT_FOUND otherwise.
+ */
+barcode_status_t barcode_engine_get_macro_pdf417_info(const barcode_result_list_t *results,
+                                                      size_t index,
+                                                      barcode_macro_pdf417_info_t *out_info);
+
 void barcode_engine_free_results(barcode_result_list_t *results);
 
 size_t barcode_engine_get_supported_formats(barcode_format_t *out_formats, size_t max_formats);
