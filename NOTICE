@@ -1,7 +1,15 @@
 Universal QR Barcode Reader
 Copyright (c) 2026 Universal QR Barcode Reader Contributors
 
-This project is an original C/C++ implementation.
-Any third-party algorithms or specifications referenced during research
-are documented in private research provenance records and do not introduce
-copyleft or runtime dependencies into the public library.
+This project is an original C/C++ implementation with zero third-party
+runtime dependencies.
+
+Third-Party MIT Reference Attribution:
+- JAB Code (ISO/IEC 23634:2022) native decoder (src/2d/jabcode/):
+  Derived algorithmically from Fraunhofer SIT libjabcode
+  (https://github.com/jabcode/jabcode, commit 3b56eef7), which is licensed under
+  the MIT License, Copyright (c) 2026 Fraunhofer SIT.
+
+Other third-party repositories inspected under third_party/ (ZXing-C++, Zint,
+BWIPP, rs/appclipcode, etc.) are research/validation tools only and do not
+introduce copyleft or runtime dependencies into the public library.

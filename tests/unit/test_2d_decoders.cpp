@@ -2,7 +2,9 @@
 
 #include "2d/common/gf_rs.hpp"
 #include "2d/common/perspective_transform.hpp"
+#include "2d/gs1_composite/gs1_composite_decoder.hpp"
 #include "2d/pdf417/pdf417_decoder.hpp"
+#include "2d/qr/qr_decoder.hpp"
 
 #include <cassert>
 #include <cmath>
@@ -15,12 +17,14 @@ namespace {
 
 void test_format_registry() {
     const size_t n = barcode_engine_get_supported_formats(nullptr, 0);
-    assert(n == 94);
+    assert(n == 100);
     std::vector<barcode_format_t> fmts(n);
-    assert(barcode_engine_get_supported_formats(fmts.data(), n) == 94);
+    assert(barcode_engine_get_supported_formats(fmts.data(), n) == 100);
     bool has_qr = false, has_mqr = false, has_dm = false, has_az = false, has_pdf = false;
     bool has_cpdf = false, has_maxi = false, has_mpdf = false, has_rmqr = false, has_dc = false;
     bool has_hx = false, has_gm = false, has_c1 = false;
+    bool has_cca = false, has_ccb = false, has_ccc = false, has_qrm1 = false, has_ultra = false,
+         has_jab = false;
     for (auto f : fmts) {
         if (f == BARCODE_FORMAT_QR_CODE) {
             has_qr = true;
@@ -48,10 +52,23 @@ void test_format_registry() {
             has_gm = true;
         } else if (f == BARCODE_FORMAT_CODE_ONE) {
             has_c1 = true;
+        } else if (f == BARCODE_FORMAT_GS1_COMPOSITE_CCA) {
+            has_cca = true;
+        } else if (f == BARCODE_FORMAT_GS1_COMPOSITE_CCB) {
+            has_ccb = true;
+        } else if (f == BARCODE_FORMAT_GS1_COMPOSITE_CCC) {
+            has_ccc = true;
+        } else if (f == BARCODE_FORMAT_QR_CODE_MODEL_1) {
+            has_qrm1 = true;
+        } else if (f == BARCODE_FORMAT_ULTRACODE) {
+            has_ultra = true;
+        } else if (f == BARCODE_FORMAT_JAB_CODE) {
+            has_jab = true;
         }
     }
     assert(has_qr && has_mqr && has_dm && has_az && has_pdf && has_cpdf && has_maxi && has_mpdf &&
-           has_rmqr && has_dc && has_hx && has_gm && has_c1);
+           has_rmqr && has_dc && has_hx && has_gm && has_c1 && has_cca && has_ccb && has_ccc &&
+           has_qrm1 && has_ultra && has_jab);
 }
 
 void rs_encode_gf2m(const barcode::twod::GfField &f, const std::vector<int> &data, int ec_count,
@@ -309,6 +326,34 @@ void test_macro_pdf417() {
     assert(macro.filename.empty());
 }
 
+void test_gs1_composite() {
+    std::string out;
+    // Exact Zint CC-A vector for "[10]ABC123"
+    assert(barcode::twod::decode_gs1_composite_bitstring(
+        "101100001000001000011000100011000111010000010000100001000010000100001000010000", out));
+    assert(out == "10ABC123");
+    // Exact Zint CC-B vector for "[10]LOTB99[17]270630" (exercises 3-bit ALPHA->NUM latch 000)
+    assert(barcode::twod::decode_gs1_composite_bitstring(
+        "101100001010111011101100111000010001110100111011110101111010101100110100100100000001000010"
+        "000100",
+        out));
+    assert(out == std::string("10LOTB99\x1D") + "17270630");
+}
+
+void test_sqrc_public_payload() {
+    // Public Byte("PUB") [0100 00000011 'P' 'U' 'B'] + Terminator [0000] followed by simulated
+    // SQRC encrypted private-segment bytes (non-0xEC/0x11) must cleanly recover public data.
+    const std::vector<uint8_t> sqrc_stream = {0x40, 0x35, 0x05, 0x54, 0x20, 0xA7, 0x9B, 0x3C};
+    std::vector<uint8_t> payload;
+    std::string text;
+    assert(barcode::twod::decode_qr_payload_stream(sqrc_stream, 1, payload, text));
+    assert(text == "PUB");
+
+    // Unsupported/invalid mode (0xB) without terminator must be rejected cleanly.
+    const std::vector<uint8_t> invalid_stream = {0xB1, 0x23, 0x45, 0x67};
+    assert(!barcode::twod::decode_qr_payload_stream(invalid_stream, 1, payload, text));
+}
+
 void test_negative_noise() {
     barcode_engine_t *engine = barcode_engine_create();
     assert(engine != nullptr);
@@ -334,6 +379,8 @@ int main() {
     test_rs_mod929_erasures();
     test_rs_mod113_roundtrip();
     test_macro_pdf417();
+    test_gs1_composite();
+    test_sqrc_public_payload();
     test_perspective_transform();
     test_negative_noise();
     std::printf("test_2d_decoders: PASS\n");

@@ -2,6 +2,7 @@
 
 #include "../common/adaptive_threshold.hpp"
 #include "../common/gf_rs.hpp"
+#include "../gs1_composite/gs1_composite_decoder.hpp"
 #include "../pdf417/pdf417_decoder.hpp"
 
 #include <algorithm>
@@ -188,6 +189,30 @@ bool try_decode_mpdf_variant(const MpdfVariant &v, const std::map<int, std::vect
         return false;
     }
     const int data_len = total_cw - v.ec_cw;
+    // Check for GS1 Composite CC-B (leading codeword 920, ISO/IEC 24723 §9a).
+    if (data_len >= 2 && flat[0] == 920) {
+        std::vector<int> ccb_stream;
+        ccb_stream.reserve(static_cast<size_t>(data_len));
+        ccb_stream.push_back(data_len);
+        for (int i = 1; i < data_len; ++i) {
+            ccb_stream.push_back(flat[static_cast<size_t>(i)]);
+        }
+        std::vector<uint8_t> raw_bytes;
+        std::string raw_text;
+        std::string gs1_text;
+        if (decode_pdf417_stream(ccb_stream, raw_bytes, raw_text) &&
+            decode_gs1_composite_bytes(raw_bytes, gs1_text)) {
+            DecodedSymbol sym;
+            sym.format = BARCODE_FORMAT_GS1_COMPOSITE_CCB;
+            sym.payload.assign(gs1_text.begin(), gs1_text.end());
+            sym.text = std::move(gs1_text);
+            sym.orientation_degrees = base_orient;
+            sym.bounding_box = bbox;
+            sym.decoder_id = "gs1_ccb_native";
+            add_unique_mpdf(out_symbols, std::move(sym));
+            return true;
+        }
+    }
     // Strip trailing 900 padding codewords and prepend synthetic length for PDF417 stream decoder.
     std::vector<int> stream;
     stream.reserve(static_cast<size_t>(data_len) + 1u);

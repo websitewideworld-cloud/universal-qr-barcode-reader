@@ -6,12 +6,16 @@
 #include "../2d/datamatrix/dm_decoder.hpp"
 #include "../2d/dotcode/dotcode_decoder.hpp"
 #include "../2d/gridmatrix/gridmatrix_decoder.hpp"
+#include "../2d/gs1_composite/gs1_composite_decoder.hpp"
 #include "../2d/hanxin/hanxin_decoder.hpp"
+#include "../2d/jabcode/jabcode_decoder.hpp"
 #include "../2d/maxicode/maxicode_decoder.hpp"
 #include "../2d/micropdf417/micropdf417_decoder.hpp"
 #include "../2d/pdf417/pdf417_decoder.hpp"
 #include "../2d/qr/qr_decoder.hpp"
+#include "../2d/qr/qr_model1_decoder.hpp"
 #include "../2d/rmqr/rmqr_decoder.hpp"
+#include "../2d/ultracode/ultracode_decoder.hpp"
 #include "../decoders/code11/code11_decoder.hpp"
 #include "../decoders/code2of5/datalogic_2of5_decoder.hpp"
 #include "../decoders/code2of5/iata_2of5_decoder.hpp"
@@ -281,6 +285,9 @@ static bool run_2d_on_matrix(const barcode::twod::BitMatrix &bits, int32_t base_
     std::vector<barcode::DecodedSymbol> syms;
     barcode::twod::decode_qr_from_matrix(bits, base_orient, syms);
     if (syms.empty()) {
+        barcode::twod::decode_qr_model1_from_matrix(bits, base_orient, syms);
+    }
+    if (syms.empty()) {
         barcode::twod::decode_micro_qr_from_matrix(bits, base_orient, syms);
     }
     barcode::twod::decode_datamatrix_from_matrix(bits, base_orient, syms);
@@ -293,6 +300,7 @@ static bool run_2d_on_matrix(const barcode::twod::BitMatrix &bits, int32_t base_
     barcode::twod::decode_hanxin_from_matrix(bits, base_orient, syms);
     barcode::twod::decode_gridmatrix_from_matrix(bits, base_orient, syms);
     barcode::twod::decode_codeone_from_matrix(bits, base_orient, syms);
+    barcode::twod::decode_cca_from_matrix(bits, base_orient, syms);
     for (auto &s : syms) {
         add_unique_symbol(list, std::move(s));
     }
@@ -332,7 +340,17 @@ static barcode_status_t decode_gray_view(barcode_engine_t *engine,
     }
 
     // Stage 0 & 1: Native 0-deg full view (fast clean -> local adaptive -> median3 -> 4x subpixel)
-    if (list->storage.empty()) {
+    // Also run 1D when a GS1 Composite 2D component was decoded so its linear partner is returned.
+    bool has_composite_2d = false;
+    for (const auto &s : list->storage) {
+        if (s.format == BARCODE_FORMAT_GS1_COMPOSITE_CCA ||
+            s.format == BARCODE_FORMAT_GS1_COMPOSITE_CCB ||
+            s.format == BARCODE_FORMAT_GS1_COMPOSITE_CCC) {
+            has_composite_2d = true;
+            break;
+        }
+    }
+    if (list->storage.empty() || has_composite_2d) {
         if (!try_structured_view(engine, work_view, 0, false, list)) {
             if (has_border) {
                 work_view = stripped;
@@ -602,6 +620,51 @@ barcode_status_t barcode_engine_decode_image(barcode_engine_t *engine, const uin
     *out_results = nullptr;
 
     try {
+        // Color-preserving path for AIM Ultracode & JAB Code (requires original RGB/RGBA/BGR/BGRA).
+        if (pixel_format == BARCODE_PIXEL_FORMAT_RGB888 ||
+            pixel_format == BARCODE_PIXEL_FORMAT_RGBA8888 ||
+            pixel_format == BARCODE_PIXEL_FORMAT_BGR888 ||
+            pixel_format == BARCODE_PIXEL_FORMAT_BGRA8888) {
+            const int32_t ch = (pixel_format == BARCODE_PIXEL_FORMAT_RGB888 ||
+                                pixel_format == BARCODE_PIXEL_FORMAT_BGR888)
+                                   ? 3
+                                   : 4;
+            const uint64_t total_pixels =
+                static_cast<uint64_t>(width) * static_cast<uint64_t>(height);
+            constexpr uint64_t kMaxPixels = 64ull * 1024ull * 1024ull;
+            if (total_pixels > kMaxPixels ||
+                static_cast<uint64_t>(row_stride) < static_cast<uint64_t>(width) * ch) {
+                return BARCODE_STATUS_INVALID_ARGUMENT;
+            }
+            std::vector<barcode::DecodedSymbol> color_syms;
+            barcode::twod::decode_ultracode_from_image(pixels, width, height, row_stride,
+                                                       pixel_format, color_syms);
+            if (color_syms.empty()) {
+                barcode::twod::decode_jabcode_from_image(pixels, width, height, row_stride,
+                                                         pixel_format, color_syms);
+            }
+            if (!color_syms.empty()) {
+                auto list = std::make_unique<barcode_result_list_t>();
+                for (auto &sym : color_syms) {
+                    add_unique_symbol(list.get(), std::move(sym));
+                }
+                list->items.reserve(list->storage.size());
+                for (const auto &sym : list->storage) {
+                    barcode_result_t r{};
+                    r.format = sym.format;
+                    r.payload = sym.payload.empty() ? nullptr : sym.payload.data();
+                    r.payload_length = sym.payload.size();
+                    r.text = sym.text.c_str();
+                    r.bounding_box = sym.bounding_box;
+                    r.orientation_degrees = sym.orientation_degrees;
+                    r.decoder_id = sym.decoder_id.c_str();
+                    list->items.push_back(r);
+                }
+                *out_results = list.release();
+                return BARCODE_STATUS_OK;
+            }
+        }
+
         std::vector<uint8_t> gray_storage;
         barcode::GrayImageView view;
         if (!barcode::convert_to_gray(pixels, width, height, row_stride, pixel_format, gray_storage,
@@ -751,6 +814,12 @@ size_t barcode_engine_get_supported_formats(barcode_format_t *out_formats, size_
         BARCODE_FORMAT_HAN_XIN,
         BARCODE_FORMAT_GRID_MATRIX,
         BARCODE_FORMAT_CODE_ONE,
+        BARCODE_FORMAT_GS1_COMPOSITE_CCA,
+        BARCODE_FORMAT_GS1_COMPOSITE_CCB,
+        BARCODE_FORMAT_GS1_COMPOSITE_CCC,
+        BARCODE_FORMAT_QR_CODE_MODEL_1,
+        BARCODE_FORMAT_ULTRACODE,
+        BARCODE_FORMAT_JAB_CODE,
     };
     const size_t count = sizeof(kSupported) / sizeof(kSupported[0]);
     if (out_formats && max_formats > 0) {

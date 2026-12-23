@@ -105,6 +105,12 @@ const Map<int, String> kBarcodeFormatNames = {
   92: 'Han Xin Code',
   93: 'Grid Matrix',
   94: 'Code One',
+  95: 'GS1 Composite CC-A',
+  96: 'GS1 Composite CC-B',
+  97: 'GS1 Composite CC-C',
+  98: 'QR Code Model 1',
+  99: 'Ultracode',
+  100: 'JAB Code',
 };
 
 String barcodeFormatName(int formatId) =>

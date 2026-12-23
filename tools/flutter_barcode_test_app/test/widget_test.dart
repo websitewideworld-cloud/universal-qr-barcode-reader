@@ -10,8 +10,8 @@ void main() {
     expect(find.text('From Gallery'), findsOneWidget);
   });
 
-  test('Format name lookup covers all 94 registered formats', () {
-    for (var id = 1; id <= 94; id++) {
+  test('Format name lookup covers all 100 registered formats', () {
+    for (var id = 1; id <= 100; id++) {
       expect(kBarcodeFormatNames.containsKey(id), isTrue,
           reason: 'Missing format name for ID $id');
       expect(barcodeFormatName(id), isNotEmpty);

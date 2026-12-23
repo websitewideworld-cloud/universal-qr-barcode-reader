@@ -38,6 +38,13 @@ bool decode_qr_module_matrix(const BitMatrix &modules, DecodedSymbol &out_symbol
  */
 bool decode_micro_qr_module_matrix(const BitMatrix &modules, DecodedSymbol &out_symbol);
 
+/**
+ * @brief Parses an error-corrected QR Model 2 payload byte stream (stops cleanly at 0000
+ * terminator, preserving public data ahead of any SQRC private-data segment).
+ */
+bool decode_qr_payload_stream(const std::vector<uint8_t> &data, int version,
+                              std::vector<uint8_t> &out_payload, std::string &out_text);
+
 } // namespace barcode::twod
 
 #endif // BARCODE_2D_QR_DECODER_HPP

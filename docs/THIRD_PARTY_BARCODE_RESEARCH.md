@@ -10,7 +10,9 @@ This document records the open-source repositories present in `third_party/` (ex
 |---|---|---|---|---|---|
 | `zxing_cpp` | https://github.com/zxing-cpp/zxing-cpp.git | `16f1d281` | Apache-2.0 | Algorithm study (QR, Micro QR, Data Matrix, Aztec, PDF417, rMQR, MaxiCode), differential comparison, and independent test sample source (`test/samples/`) | **No** (reference & validation only) |
 | `zxing_java` | https://github.com/zxing/zxing.git | `1ef99b74a` | Apache-2.0 (+ bundled component notices) | Specification cross-check and independent blackbox test sample source (`core/src/test/resources/blackbox/`) | **No** (reference & validation only) |
-| `zint` | https://github.com/zint/zint.git | `556fa719` | BSD-3-Clause (backend) / GPL-3.0 (frontends) | **Generator only** for reproducible 1D/2D validation fixtures (never counted as a decoder) | **No** (generator only) |
+| `zint` | https://github.com/zint/zint.git | `556fa719` | BSD-3-Clause (backend) / GPL-3.0 (frontends) | **Generator & reference only** for 1D/2D/Ultracode/GS1 Composite validation fixtures (never counted as a decoder) | **No** (generator reference only) |
+| `jabcode` | https://github.com/jabcode/jabcode.git | `3b56eef7` | **MIT** (re-licensed from LGPL-2.1 in 2026, Copyright Fraunhofer SIT) | Reference ISO/IEC 23634 algorithm study & fixture generator for JAB Code (`src/2d/jabcode/` uses original thread-safe C++17 with `NOTICE` attribution) | **No** (original C++17 in `src/2d/jabcode/`) |
+| `appclipcode` | https://github.com/rs/appclipcode.git | `47939535` | MIT | Technical audit of Apple App Clip Code reverse-engineering (`doc/SPEC.md` & 1.70 MB `data/*.data` tries); **not integrated** into `src/` | **No** (blocked — proprietary Apple compression tables) |
 | `zbar` | https://github.com/mchehab/zbar.git | `f45755c` | LGPL-2.1 | Research comparison only; **excluded from `src/` due to LGPL-2.1** | **No** (LGPL — excluded) |
 | `zbar_historical` | https://github.com/ZBar/ZBar.git | `854a5d9` | LGPL-2.1 | Historical research mirror only; **excluded from `src/` due to LGPL-2.1** | **No** (LGPL — excluded) |
 | `bwipp` | https://github.com/bwipp/postscriptbarcode.git | `8606ff4` | MIT | Reference specification patterns & PostScript barcode definitions (generator ecosystem powering `bwip-js`) | **No** (generator reference only) |
@@ -31,4 +33,4 @@ This document records the open-source repositories present in `third_party/` (ex
 
 1. No GPL or LGPL code has been copied into `src/` or `include/`.
 2. `third_party/`, `private/`, and `research/` remain gitignored and out of the public repository.
-3. All new decoders in `src/2d/` are authored as original C++17 implementing published ISO/IEC standards (ISO/IEC 18004, ISO/IEC 16022, ISO/IEC 21471, ISO/IEC 24778, ISO/IEC 15438).
+3. All decoders in `src/` are thread-safe C++17 implementations (`v0.0.0`, `v0.1.0`, and Phase 8 formats `IDs 1–100`) implementing published ISO/IEC and AIM standards (with MIT Fraunhofer SIT attribution in `NOTICE` for ISO/IEC 23634 JAB Code).

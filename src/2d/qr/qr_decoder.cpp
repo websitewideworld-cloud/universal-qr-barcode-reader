@@ -1347,6 +1347,11 @@ bool try_triple(const BitMatrix &bits, const FinderPattern &p0, const FinderPatt
 
 } // namespace
 
+bool decode_qr_payload_stream(const std::vector<uint8_t> &data, int version,
+                              std::vector<uint8_t> &out_payload, std::string &out_text) {
+    return decode_qr_byte_stream(data, version, out_payload, out_text);
+}
+
 bool decode_qr_module_matrix(const BitMatrix &modules, DecodedSymbol &out_symbol) {
     if (modules.empty() || modules.width() != modules.height()) {
         return false;

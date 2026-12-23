@@ -237,6 +237,9 @@ ZINT_GENERATORS: dict[str, tuple[int, list[str]]] = {
     "BARCODE_FORMAT_HAN_XIN": (116, ["HELLO HANXIN 2026", "1234567890123456"]),
     "BARCODE_FORMAT_GRID_MATRIX": (142, ["HELLO GRIDMATRIX", "1234567890123456"]),
     "BARCODE_FORMAT_CODE_ONE": (141, ["HELLO CODE ONE", "1234567890123456"]),
+    "BARCODE_FORMAT_GS1_COMPOSITE_CCA": (130, ["10ABC123"]),
+    "BARCODE_FORMAT_GS1_COMPOSITE_CCB": (130, ["10BATCHCCB2026\x1d17270630"]),
+    "BARCODE_FORMAT_GS1_COMPOSITE_CCC": (131, ["10LONGCOMPOSITE2026\x1d219876543210"]),
 }
 
 ZINT_CASE_ARGS: dict[tuple[str, int], list[str]] = {
@@ -273,6 +276,9 @@ ZINT_CASE_ARGS: dict[tuple[str, int], list[str]] = {
     ("BARCODE_FORMAT_GRID_MATRIX", 1): ["--scale=4"],
     ("BARCODE_FORMAT_CODE_ONE", 0): ["--scale=4"],
     ("BARCODE_FORMAT_CODE_ONE", 1): ["--scale=4"],
+    ("BARCODE_FORMAT_GS1_COMPOSITE_CCA", 0): ["--mode=1", "--primary=123456789012", "--scale=3"],
+    ("BARCODE_FORMAT_GS1_COMPOSITE_CCB", 0): ["--mode=2", "--primary=123456789012", "--scale=3"],
+    ("BARCODE_FORMAT_GS1_COMPOSITE_CCC", 0): ["--mode=3", "--primary=[01]12345678901231", "--scale=3"],
 }
 
 # Zint 2.15 rejects 14-digit ITF-14 / 16-digit DataBar Limited inputs that Zint 2.16 accepts;
@@ -280,6 +286,9 @@ ZINT_CASE_ARGS: dict[tuple[str, int], list[str]] = {
 ZINT_INPUT_OVERRIDES: dict[tuple[str, int], str] = {
     ("BARCODE_FORMAT_GS1_DATABAR_LIMITED", 0): "0001234567890",
     ("BARCODE_FORMAT_ITF_14", 0): "0001234567890",
+    ("BARCODE_FORMAT_GS1_COMPOSITE_CCA", 0): "[10]ABC123",
+    ("BARCODE_FORMAT_GS1_COMPOSITE_CCB", 0): "[10]BATCHCCB2026[17]270630",
+    ("BARCODE_FORMAT_GS1_COMPOSITE_CCC", 0): "[10]LONGCOMPOSITE2026[21]9876543210",
 }
 
 
@@ -466,6 +475,16 @@ def bind_c_api(lib: ctypes.CDLL) -> None:
         ctypes.POINTER(ctypes.c_void_p),
     ]
     lib.barcode_engine_decode_gray.restype = ctypes.c_int32
+    lib.barcode_engine_decode_image.argtypes = [
+        ctypes.c_void_p,
+        ctypes.POINTER(ctypes.c_uint8),
+        ctypes.c_int32,
+        ctypes.c_int32,
+        ctypes.c_int32,
+        ctypes.c_int32,
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    lib.barcode_engine_decode_image.restype = ctypes.c_int32
     lib.barcode_engine_get_result_count.argtypes = [ctypes.c_void_p]
     lib.barcode_engine_get_result_count.restype = ctypes.c_size_t
     lib.barcode_engine_get_result.argtypes = [
@@ -511,11 +530,16 @@ def payload_matches(name: str, decoded: str, expected: str) -> bool:
 
 
 def decode_buffer(
-    lib: ctypes.CDLL, engine: ctypes.c_void_p, gray_bytes: bytes, w: int, h: int
+    lib: ctypes.CDLL, engine: ctypes.c_void_p, img_bytes: bytes, w: int, h: int
 ) -> list[tuple[int, str]]:
-    buf = (ctypes.c_uint8 * len(gray_bytes)).from_buffer_copy(gray_bytes)
+    buf = (ctypes.c_uint8 * len(img_bytes)).from_buffer_copy(img_bytes)
     results_ptr = ctypes.c_void_p()
-    rc = lib.barcode_engine_decode_gray(engine, buf, w, h, w, ctypes.byref(results_ptr))
+    if len(img_bytes) == w * h * 3:
+        rc = lib.barcode_engine_decode_image(
+            engine, buf, w, h, w * 3, 1, ctypes.byref(results_ptr)
+        )
+    else:
+        rc = lib.barcode_engine_decode_gray(engine, buf, w, h, w, ctypes.byref(results_ptr))
     if rc != 0 or not results_ptr:
         return []
     out: list[tuple[int, str]] = []
@@ -720,6 +744,126 @@ def generate_spec_cases() -> dict[str, list[tuple[str, str, bytes, int, int]]]:
         ("spec:aimd014_zint142", "AB12cd34", bytes(gm_buf), gm_w, gm_h)
     )
 
+    # 6. ISO/IEC 18004:2000 Annex M QR Code Model 1 V1 (21x21) spec vectors (mask 0x2825)
+    for spec_name, payload, m1_rows in [
+        (
+            "spec:iso18004_2000_m1_v1_num",
+            "123456789012",
+            [
+                0x1FD67F, 0x104F41, 0x17545D, 0x17495D, 0x174C5D, 0x105741, 0x1FD57F,
+                0x000900, 0x0A4D25, 0x198721, 0x12C7DF, 0x1A8C92, 0x12E625, 0x001225,
+                0x1FCDD5, 0x10499E, 0x174225, 0x1752A4, 0x174D5D, 0x105966, 0x1FC251,
+            ],
+        ),
+        (
+            "spec:iso18004_2000_m1_v1_byte",
+            "Hello M1!",
+            [
+                0x1FCB7F, 0x105B41, 0x17465D, 0x175B5D, 0x17405D, 0x105341, 0x1FD57F,
+                0x000100, 0x0153AA, 0x191124, 0x004A44, 0x1EA716, 0x136E6E, 0x001ACB,
+                0x1FCC5F, 0x104A90, 0x175561, 0x174C9A, 0x17416E, 0x1041BD, 0x1FC3FA,
+            ],
+        ),
+    ]:
+        m1_scale, m1_pad = 6, 24
+        m1_w = 21 * m1_scale + 2 * m1_pad
+        m1_buf = bytearray([255] * (m1_w * m1_w))
+        for r, row_bits in enumerate(m1_rows):
+            for c in range(21):
+                if (row_bits >> (20 - c)) & 1:
+                    for dy in range(m1_scale):
+                        ry = (m1_pad + r * m1_scale + dy) * m1_w
+                        for dx in range(m1_scale):
+                            m1_buf[ry + m1_pad + c * m1_scale + dx] = 0
+        cases.setdefault("BARCODE_FORMAT_QR_CODE_MODEL_1", []).append(
+            (spec_name, payload, bytes(m1_buf), m1_w, m1_w)
+        )
+
+    # 7. AIMD/TSC15032-43 Ultracode (20x13 color modules, RGB888) spec vector for "HELLO_ULTRACODE"
+    # Generated via Zint -b 144 (BSD-3-Clause); requires real RGB888 color input.
+    ultra_rows = [
+        "KKKKKKKKKKKKKKKKKKKK",
+        "KWYKWGYCCYYMMMMMCMCK",
+        "KKGKWMMGMGGCCCCCGCGK",
+        "KWCKWGCMYMYMYYGYYYYK",
+        "KKYKWYYGCYGYCMCGMMGK",
+        "KWMKWCGCMMYCMCMYYCYK",
+        "KKWKWKWKWKWKWKWKWKWK",
+        "KWGKWCGYMCCCMMMMCCCK",
+        "KKMKWMMGYYMGCYCCGGMK",
+        "KWYKWGYMGCCYYCYYYYYK",
+        "KKMKWMMCYMGGCMCGGGCK",
+        "KWCKWCCGCGMYMGMCCMYK",
+        "KKKKKKKKKKKKKKKKKKKK",
+    ]
+    ultra_rgb = {
+        "C": (0, 255, 255),
+        "M": (255, 0, 255),
+        "Y": (255, 255, 0),
+        "G": (0, 255, 0),
+        "K": (0, 0, 0),
+        "W": (255, 255, 255),
+    }
+    u_scale, u_pad = 6, 12
+    u_w = 20 * u_scale + 2 * u_pad
+    u_h = 13 * u_scale + 2 * u_pad
+    u_buf = bytearray([255] * (u_w * u_h * 3))
+    for r, row_str in enumerate(ultra_rows):
+        for c, ch in enumerate(row_str):
+            rr, gg, bb = ultra_rgb[ch]
+            for dy in range(u_scale):
+                base = ((u_pad + r * u_scale + dy) * u_w + u_pad + c * u_scale) * 3
+                for dx in range(u_scale):
+                    off = base + dx * 3
+                    u_buf[off] = rr
+                    u_buf[off + 1] = gg
+                    u_buf[off + 2] = bb
+    cases.setdefault("BARCODE_FORMAT_ULTRACODE", []).append(
+        ("spec:aimd_ultracode_zint144", "HELLO_ULTRACODE", bytes(u_buf), u_w, u_h)
+    )
+
+    # 8. ISO/IEC 23634:2022 JAB Code 4-color V1 (21x21 color modules, RGB888) for "HELLO 4 COLOR"
+    # Generated via Fraunhofer SIT libjabcode (MIT); requires real RGB888 color input.
+    jab_rows = [
+        "MYKCCCYMYYKMYKMKMMKKC",
+        "KKKKYCCMMKCCMMKKKKMCM",
+        "CKCCCKMMKMCCCMMKYYYMY",
+        "MKCKCKYMKKCKKYCKYKYKC",
+        "KKKCCKMKMKCMMYYCCYYKY",
+        "YMKKKKKKCKYMCKKYCKKKM",
+        "YMYKYKMMMYCKKKYKYCYYK",
+        "MCCMYYYMMYMYCYKMCMYMY",
+        "KMKMYMCKKMMYYKMKKCMKK",
+        "KYMYYYYMCMCCCMCYCKKKM",
+        "MMCYMCKCCKYKKKYKYYYYM",
+        "KMYYKCKCKYCMYMCKCMMMY",
+        "YKMCCKMKMKKCMMKCKKMYK",
+        "YCMMKYCKMYKYKKYKMKKCY",
+        "YMMMYMKMKKKYKCKMCYCMM",
+        "KCMCCCKKMYCYMCMYKYYYM",
+        "MYKKKCYCCYCCYKCKCKKYK",
+        "KCKCKCYKCYCKMCCYKYKYK",
+        "KCKKYMMCYKMCCCMYKKYKY",
+        "CCCCMKCKCCCCMMKYYYCMY",
+        "YKYMYCMYMYYCYCYYMMMKM",
+    ]
+    j_scale, j_pad = 6, 12
+    j_w = 21 * j_scale + 2 * j_pad
+    j_buf = bytearray([255] * (j_w * j_w * 3))
+    for r, row_str in enumerate(jab_rows):
+        for c, ch in enumerate(row_str):
+            rr, gg, bb = ultra_rgb[ch]
+            for dy in range(j_scale):
+                base = ((j_pad + r * j_scale + dy) * j_w + j_pad + c * j_scale) * 3
+                for dx in range(j_scale):
+                    off = base + dx * 3
+                    j_buf[off] = rr
+                    j_buf[off + 1] = gg
+                    j_buf[off + 2] = bb
+    cases.setdefault("BARCODE_FORMAT_JAB_CODE", []).append(
+        ("spec:iso23634_jabcode_4c", "HELLO 4 COLOR", bytes(j_buf), j_w, j_w)
+    )
+
     return cases
 
 
@@ -908,7 +1052,7 @@ def run_validation(
             matched = any(f == cid and payload_matches(name, txt, p) for f, txt in decoded_list)
 
             # Differential oracle check with ZXing-C++ reader (informational only)
-            if zxingcpp is not None and np is not None:
+            if zxingcpp is not None and np is not None and len(gray_bytes) == w * h:
                 arr = np.frombuffer(gray_bytes, dtype=np.uint8).reshape((h, w))
                 zx_reads = zxingcpp.read_barcodes(arr)
                 if any(payload_matches(name, r.text, p) for r in zx_reads):
@@ -916,11 +1060,16 @@ def run_validation(
 
             if matched:
                 passed += 1
-                if name not in flutter_candidates:
+                is_rgb = len(gray_bytes) == w * h * 3
+                if not is_rgb and name not in flutter_candidates:
                     flutter_candidates[name] = (cid, p, gray_bytes, w, h, gen_label)
                 if np is not None:
-                    arr = np.frombuffer(gray_bytes, dtype=np.uint8).reshape((h, w))
-                    rot = np.ascontiguousarray(np.rot90(arr, 2))
+                    if is_rgb:
+                        arr = np.frombuffer(gray_bytes, dtype=np.uint8).reshape((h, w, 3))
+                        rot = np.ascontiguousarray(np.rot90(arr, 2))
+                    else:
+                        arr = np.frombuffer(gray_bytes, dtype=np.uint8).reshape((h, w))
+                        rot = np.ascontiguousarray(np.rot90(arr, 2))
                     rot_list = decode_buffer(lib, engine, rot.tobytes(), rot.shape[1], rot.shape[0])
                     if any(f == cid and payload_matches(name, txt, p) for f, txt in rot_list):
                         rot180_ok += 1

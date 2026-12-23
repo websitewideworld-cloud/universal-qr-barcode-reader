@@ -76,7 +76,10 @@ const CASES = [
   { format: 'BARCODE_FORMAT_RMQR_CODE', bcid: 'rectangularmicroqrcode', payload: 'HELLO RMQR', expected: 'HELLO RMQR', noHeight: true, opts: { version: 'R11x43', eclevel: 'M', scale: 4 } },
   { format: 'BARCODE_FORMAT_DOTCODE', bcid: 'dotcode', payload: 'HELLO DOTCODE 2026', expected: 'HELLO DOTCODE 2026', noHeight: true, opts: { scale: 4 } },
   { format: 'BARCODE_FORMAT_HAN_XIN', bcid: 'hanxin', payload: 'HELLO HANXIN 2026', expected: 'HELLO HANXIN 2026', noHeight: true, opts: { scale: 4 } },
-  { format: 'BARCODE_FORMAT_CODE_ONE', bcid: 'codeone', payload: 'HELLO CODE ONE', expected: 'HELLO CODE ONE', noHeight: true, opts: { scale: 4 } }
+  { format: 'BARCODE_FORMAT_CODE_ONE', bcid: 'codeone', payload: 'HELLO CODE ONE', expected: 'HELLO CODE ONE', noHeight: true, opts: { scale: 4 } },
+  { format: 'BARCODE_FORMAT_GS1_COMPOSITE_CCA', bcid: 'ean13composite', payload: '123456789012|(10)ABC123', expected: '10ABC123', noHeight: true, opts: { scale: 3 } },
+  { format: 'BARCODE_FORMAT_GS1_COMPOSITE_CCB', bcid: 'ean13composite', payload: '123456789012|(10)BATCHCCB2026(17)270630', expected: '10BATCHCCB2026\x1D17270630', noHeight: true, opts: { scale: 3 } },
+  { format: 'BARCODE_FORMAT_GS1_COMPOSITE_CCC', bcid: 'gs1-128composite', payload: '(01)12345678901231|(10)LONGCOMPOSITE2026(21)9876543210', expected: '10LONGCOMPOSITE2026\x1D219876543210', noHeight: true, opts: { scale: 3, ccversion: 'c' } }
 ];
 
 const manifest = [];

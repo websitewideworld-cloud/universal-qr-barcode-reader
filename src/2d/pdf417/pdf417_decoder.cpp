@@ -2,6 +2,7 @@
 
 #include "../common/adaptive_threshold.hpp"
 #include "../common/gf_rs.hpp"
+#include "../gs1_composite/gs1_composite_decoder.hpp"
 #include "pdf417_tables.hpp"
 
 #include <algorithm>
@@ -879,6 +880,27 @@ bool decode_pdf417_codewords(std::vector<int> codewords, int ec_count,
     }
     const int data_len = static_cast<int>(codewords.size()) - ec_count;
     codewords.resize(static_cast<size_t>(data_len));
+    // Check for GS1 Composite CC-C (codeword[1] == 920, ISO/IEC 24723 §9b).
+    if (data_len >= 3 && codewords[1] == 920) {
+        std::vector<int> ccc_stream;
+        ccc_stream.reserve(static_cast<size_t>(data_len));
+        const int eff_len = std::min(data_len, codewords[0]);
+        ccc_stream.push_back(eff_len - 1);
+        for (int i = 2; i < eff_len; ++i) {
+            ccc_stream.push_back(codewords[static_cast<size_t>(i)]);
+        }
+        std::vector<uint8_t> raw_bytes;
+        std::string raw_text;
+        std::string gs1_text;
+        if (decode_pdf417_stream_impl(ccc_stream, raw_bytes, raw_text, nullptr) &&
+            decode_gs1_composite_bytes(raw_bytes, gs1_text)) {
+            out_symbol.format = BARCODE_FORMAT_GS1_COMPOSITE_CCC;
+            out_symbol.payload.assign(gs1_text.begin(), gs1_text.end());
+            out_symbol.text = std::move(gs1_text);
+            out_symbol.decoder_id = "gs1_ccc_native";
+            return true;
+        }
+    }
     std::vector<uint8_t> payload;
     std::string text;
     MacroPdf417Info macro;

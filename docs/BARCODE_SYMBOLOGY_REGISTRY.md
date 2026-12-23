@@ -1,11 +1,11 @@
 # Canonical Barcode Symbology Registry
 
-This registry is the single source of truth for all **94 registered C API format identifiers** (`include/barcode/barcode_types.h`, IDs `1..94`), separating **independent symbologies** from **variants**, **application conventions**, and **character encoding modes**.
+This registry is the single source of truth for all **100 registered C API format identifiers** (`include/barcode/barcode_types.h`, IDs `1..100`), separating **independent symbologies** from **variants**, **application conventions**, and **character encoding modes**.
 
 ## Summary Counts
 - **1D Registered Formats (IDs 1–81)**: 81 (49 independent symbologies, 18 variants, 11 application conventions, 3 character encoding modes)
-- **2D Registered Formats (IDs 82–94)**: 13 (12 independent symbologies + 1 standardized variant Compact PDF417)
-- **Total Registered C API Formats**: **94** (**61 independent symbologies** + **33 variants/conventions/modes**)
+- **2D / Composite / Color Registered Formats (IDs 82–100)**: 19 (15 independent 2D/color symbologies + 1 standardized variant Compact PDF417 + 3 GS1 Composite component types CC-A/CC-B/CC-C)
+- **Total Registered C API Formats**: **100** (**64 independent symbologies** + **36 variants/conventions/modes/composite components**)
 
 ## 1. Independent 1D Symbologies (49)
 Code 128, Code 39, Code 93, Interleaved 2 of 5 (ITF), Standard Code 2 of 5, IATA Code 2 of 5, Data Logic Code 2 of 5, Industrial Code 2 of 5, Matrix 2 of 5, NEC Code 2 of 5, Codabar, EAN-13, EAN-8, UPC-A, UPC-E, MSI Plessey, UK Plessey, Plessey (Standard), Code 11, Telepen, Pharmacode One-Track, Pharmacode Two-Track, GS1 DataBar Omnidirectional, GS1 DataBar Limited, GS1 DataBar Expanded, GS1 DataBar Stacked, DX Film Edge, FIM, Channel Code, Flattermarken, BC412, USPS POSTNET, USPS PLANET, USPS Intelligent Mail (IMb), Royal Mail RM4SCC, Royal Mail Mailmark, Dutch Post KIX, Australia Post 4-State, Japan Post 4-State, Korea Post, Brazilian CEPNet, Codablock F, Code 16K, Code 49, Patch Code, Swiss Post 4-State, China Post, DAFT, PosiCode.
@@ -19,7 +19,7 @@ GS1-128, Deutsche Post Identcode, Deutsche Post Leitcode, HIBC LIC (Code 39), HI
 ## 4. 1D Character Encoding Modes (3)
 Code 39 Extended, Code 93 Extended, Telepen Numeric.
 
-## 5. Native 2D Symbologies (13 — IDs 82–94)
+## 5. Native 2D, Composite & Color Symbologies (19 — IDs 82–100)
 
 | ID | C API Format Identifier | Standard | Implemented Scope | Validation Evidence (Android ARM64) | Status |
 |---:|---|---|---|---|---|
@@ -36,6 +36,12 @@ Code 39 Extended, Code 93 Extended, Telepen Numeric.
 | 92 | `BARCODE_FORMAT_HAN_XIN` | ISO/IEC 20830:2021 | V1–V84, 4-corner finders, $GF(2^4)$ fn info RS, masks 0–3, 13-stripe de-interleave, $GF(2^8)$ (`0x163`) RS, Numeric/Text/Byte/Chinese/GB18030/ECI | `bwip-js` **2/2** + `zint` **4/4** (**6/6** on ARM64) | **Implemented with limited verification** (synthetic verified; camera photos pending) |
 | 93 | `BARCODE_FORMAT_GRID_MATRIX` | AIMD014 | Layers 1–13, checkerboard framing, layer-ID ECC, spiral ring extraction, $GF(2^7)$ (`0x89`) RS, Chinese/Numeric/Lower/Upper/Mixed/Byte/ECI | `zint` **5/5** on ARM64 | **Implemented with limited verification** (synthetic verified; camera photos pending) |
 | 94 | `BARCODE_FORMAT_CODE_ONE` | AIM USS Code One | Versions A–H (`18×16`–`134×148`), central finder, $GF(2^8)$ (`0x12D`, `fcr=0`) RS, ASCII/C40/Text/EDI/Byte/Decimal | `bwip-js` **2/2** + `zint` **3/3** (**5/5** on ARM64) | **Implemented with limited verification** (synthetic verified; camera photos pending) |
+| 95 | `BARCODE_FORMAT_GS1_COMPOSITE_CCA` | ISO/IEC 24723 | All 17 CC-A variants, base-928 unpack, GF(929) RS, GS1 Method `0`/`10`, linear partner re-scan | `zint` **2/2** (EAN-13 + GS1-128) | **Implemented with limited verification** (synthetic verified) |
+| 96 | `BARCODE_FORMAT_GS1_COMPOSITE_CCB` | ISO/IEC 24723 | MicroPDF417 codeword `920` linkage, GS1 Method `0`/`10`, linear partner re-scan | `zint` **2/2** (EAN-13 + GS1-128) | **Implemented with limited verification** (synthetic verified) |
+| 97 | `BARCODE_FORMAT_GS1_COMPOSITE_CCC` | ISO/IEC 24723 | PDF417 codeword `920` linkage, GS1 Method `0`/`10`, linear GS1-128 partner re-scan | `zint` **1/1** (GS1-128) | **Implemented with limited verification** (synthetic verified) |
+| 98 | `BARCODE_FORMAT_QR_CODE_MODEL_1` | ISO/IEC 18004:2000 Annex M | V1–V14, BCH(15,5) mask `0x2825`, 2×4/4×2 tiles, back-to-back data/EC blocks, Numeric/Alpha/Byte/Kanji | Annex M spec vectors **4/4** (V1 num/alpha/byte, V2 byte) | **Implemented with limited verification** (spec vectors verified; real-world photos pending) |
+| 99 | `BARCODE_FORMAT_ULTRACODE` | AIMD/TSC15032-43 v0.99c | Color-preserving RGB/RGBA/BGR/BGRA, C/M/Y/G + K/W, `kUltTiles[285]`, $GF(283)$ RS w/ erasures, 8-bit/ASCII/digits/URL prefixes, 180° | `zint` **5/5** (+ 180°) + `bwip-js` **2/2** (**8/8** on ARM64) | **Implemented and independently verified** (multi-encoder synthetic RGB; camera photos pending) |
+| 100 | `BARCODE_FORMAT_JAB_CODE` | ISO/IEC 23634:2022 | Color-preserving RGB/RGBA/BGR/BGRA, 4–64 colors, LDPC ECC, 8 masks, docked slave symbols, 0°/90°/180°/270° + `PerspectiveTransform` | Fraunhofer `jabcode` **13/13** (4c, 8c, docked 2-sym, rot90/180/270, 7° tilt, tinted, blurred) + negative | **Implemented and independently verified** (synthetic RGB; camera photos pending) |
 
-> **Application payloads** (Wi-Fi, vCard, MeCard, URL, SMS, email, payment URIs, etc.) are **not** registered as separate format IDs. See [`BARCODE_PAYLOAD_TYPES.md`](BARCODE_PAYLOAD_TYPES.md).
-> **Researched, not yet implemented**: GS1 Composite (CC-A/B/C linked decoding), QR Model 1, Ultracode, JAB Code, SQRC, Frame QR. See [`COMPLETE_SYMBOLOGY_AUDIT.md`](COMPLETE_SYMBOLOGY_AUDIT.md) and [`2D_BARCODE_SYMBOLOGY_RESEARCH.md`](2D_BARCODE_SYMBOLOGY_RESEARCH.md).
+> **Application payloads** (Wi-Fi, vCard, MeCard, URL, SMS, email, payment URIs, App Clip invocation URLs, etc.) are **not** registered as separate format IDs. See [`BARCODE_PAYLOAD_TYPES.md`](BARCODE_PAYLOAD_TYPES.md).
+> **Blocked (proprietary / unpublished specs)**: SQRC (proprietary keys), Frame QR (unpublished canvas spec), Apple App Clip Code (unpublished spec + requires opaque 1.7 MB compression tables + NFC unreadable from image). See [`COMPLETE_SYMBOLOGY_AUDIT.md`](COMPLETE_SYMBOLOGY_AUDIT.md).

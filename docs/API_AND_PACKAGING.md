@@ -3,7 +3,7 @@
 ## 1. Public Headers (`include/barcode/`)
 
 - [`barcode.h`](../include/barcode/barcode.h): C11/C++17-compatible public API (`extern "C"`).
-- [`barcode_types.h`](../include/barcode/barcode_types.h): Status codes, pixel formats, 81 registered `barcode_format_t` identifiers (`1..81`), `barcode_rect_t`, `barcode_result_t`.
+- [`barcode_types.h`](../include/barcode/barcode_types.h): Status codes, pixel formats, 100 registered `barcode_format_t` identifiers (`1..100`), `barcode_rect_t`, `barcode_result_t`, `barcode_macro_pdf417_info_t`.
 - [`barcode_version.h`](../include/barcode/barcode_version.h): Version macros (`BARCODE_VERSION_STRING`).
 
 ## 2. Error Codes (`barcode_status_t`)

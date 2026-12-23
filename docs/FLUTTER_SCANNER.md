@@ -9,7 +9,7 @@ Camera Preview (camera plugin) / Gallery Picker (image_picker)
   → Pixel conversion to GRAY8 / RGBA8888
   → Background Isolate (non-blocking UI)
   → Dart FFI (barcode_engine_decode_gray / barcode_engine_decode_image)
-  → Native C++17 Decoder (81 registered formats)
+  → Native C++17 Decoder (100 registered formats, grayscale + color-preserving RGBA8888)
   → Result card (decoded payload + format name)
 ```
 

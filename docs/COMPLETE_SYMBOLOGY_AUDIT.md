@@ -1,6 +1,6 @@
-# Complete Symbology Audit (Phase 6 — `main` above `v0.1.0`)
+# Complete Symbology Audit (Phase 8 — `main` above `v0.1.0`)
 
-This audit classifies all **94 registered C API identifiers** (`include/barcode/barcode_types.h`, IDs `1..94`) plus researched missing symbologies, strictly separating **independent decodable symbologies** from **standardized variants**, **application conventions**, **encoding modes**, and **unimplemented/unsupported formats**.
+This audit classifies all **100 registered C API identifiers** (`include/barcode/barcode_types.h`, IDs `1..100`) plus researched missing symbologies, strictly separating **independent decodable symbologies** from **standardized variants**, **application conventions**, **encoding modes**, **composite components**, and **blocked proprietary formats**.
 
 > **Verification rule**: A format is marked **Implemented and independently verified** only when an original native C++17 decoder exists in `src/`, returns the exact payload and format ID through the public C API, and passes independent third-party/generator fixtures and negative controls.
 
@@ -12,9 +12,10 @@ This audit classifies all **94 registered C API identifiers** (`include/barcode/
 | 1D standardized variants | 1–81 (subset) | **18** | Preserved unchanged from `v0.0.0` |
 | 1D application conventions | 1–81 (subset) | **11** | Preserved unchanged from `v0.0.0` |
 | 1D character encoding modes | 1–81 (subset) | **3** | Preserved unchanged from `v0.0.0` |
-| Independent 2D/stacked symbologies | 82–86, 88–94 | **12** | QR, Micro QR, Data Matrix, Aztec, PDF417 (+ Macro metadata API), **MaxiCode**, **MicroPDF417**, **rMQR**, **AIM DotCode**, **Han Xin**, **Grid Matrix**, **Code One** |
+| Independent 2D/stacked/color symbologies | 82–86, 88–94, 98–100 | **15** | QR Model 2, Micro QR, Data Matrix, Aztec, PDF417 (+ Macro metadata API), **MaxiCode**, **MicroPDF417**, **rMQR**, **AIM DotCode**, **Han Xin**, **Grid Matrix**, **Code One**, **QR Model 1**, **AIM Ultracode**, **JAB Code** |
 | 2D standardized variant | 87 | **1** | **Compact / Truncated PDF417** (ISO/IEC 15438 §5.2.9) |
-| **Total Registered C API Formats** | **1–94** | **94** | **61 independent symbologies** + **33 variants/conventions/modes** |
+| GS1 Composite components | 95–97 | **3** | **CC-A (`95`), CC-B (`96`), CC-C (`97`)** (ISO/IEC 24723, paired with linear EAN-13 / GS1-128) |
+| **Total Registered C API Formats** | **1–100** | **100** | **64 independent symbologies** + **36 variants/conventions/modes/composite components** |
 
 ---
 
@@ -27,6 +28,9 @@ This audit classifies all **94 registered C API identifiers** (`include/barcode/
 | 93 | `BARCODE_FORMAT_GRID_MATRIX` | Independent 2D matrix | AIMD014 | `src/2d/gridmatrix/gridmatrix_decoder.{hpp,cpp}`, `gridmatrix_tables.hpp` | `zint` **5/5** (layers 1–2, numeric/upper/lower/mixed/secure 5) | **Implemented with limited verification** (synthetic verified; camera photos pending) |
 | 94 | `BARCODE_FORMAT_CODE_ONE` | Independent 2D matrix | AIM USS Code One | `src/2d/codeone/codeone_decoder.{hpp,cpp}` | `bwip-js` **2/2** + `zint` **3/3** = **5/5** (Versions A–C, incl. Decimal & C40/Text) | **Implemented with limited verification** (synthetic verified; camera photos pending) |
 | 86 (ext) | Macro PDF417 (`barcode_engine_get_macro_pdf417_info`) | PDF417 extension | ISO/IEC 15438 §5.4.4 | `src/2d/pdf417/pdf417_decoder.{hpp,cpp}`, `src/c_api/barcode_c_api.cpp` | `test_macro_pdf417()` PASS + Zint `macro_pdf_1..2` exact payloads | **Implemented with limited verification** (metadata API + unit test verified) |
+| 95 | `BARCODE_FORMAT_GS1_COMPOSITE_CCA` | Composite component | ISO/IEC 24723 | `src/2d/gs1_composite/gs1_composite_decoder.{hpp,cpp}` | `zint` **2/2** (`comp_ean13_cca`, `comp_gs1128_cca`) + linear partner | **Implemented with limited verification** (synthetic verified) |
+| 96 | `BARCODE_FORMAT_GS1_COMPOSITE_CCB` | Composite component | ISO/IEC 24723 | `src/2d/gs1_composite/gs1_composite_decoder.{hpp,cpp}`, `micropdf417_decoder.cpp` | `zint` **2/2** (`comp_ean13_ccb`, `comp_gs1128_ccb`) + linear partner | **Implemented with limited verification** (synthetic verified) |
+| 97 | `BARCODE_FORMAT_GS1_COMPOSITE_CCC` | Composite component | ISO/IEC 24723 | `src/2d/gs1_composite/gs1_composite_decoder.{hpp,cpp}`, `pdf417_decoder.cpp` | `zint` **1/1** (`comp_gs1128_ccc`) + linear GS1-128 partner | **Implemented with limited verification** (synthetic verified) |
 
 ---
 
@@ -53,15 +57,17 @@ This audit classifies all **94 registered C API identifiers** (`include/barcode/
 
 ---
 
-## 3. Researched 2D & Composite Symbologies — Not Yet Implemented
+| 98 | `BARCODE_FORMAT_QR_CODE_MODEL_1` | Independent 2D matrix | ISO/IEC 18004:2000 Annex M | `src/2d/qr/qr_model1_decoder.{hpp,cpp}` | Standards-based Annex M spec vectors **4/4** (V1 num/alpha/byte, V2 byte) on ARM64 `68976633` | **Implemented with limited verification** (real-world photos pending) |
+| 99 | `BARCODE_FORMAT_ULTRACODE` | Independent 2D color matrix | AIMD/TSC15032-43 v0.99c | `src/2d/ultracode/ultracode_decoder.{hpp,cpp}`, `src/c_api/barcode_c_api.cpp` (RGB/RGBA/BGR/BGRA) | `zint` **5/5** (+ 180°) + `bwip-js` **2/2** (**8/8** on ARM64) + multi-stride + negatives | **Implemented and independently verified** (multi-encoder synthetic RGB; camera photos pending) |
+| 100 | `BARCODE_FORMAT_JAB_CODE` | Independent 2D color matrix | ISO/IEC 23634:2022 | `src/2d/jabcode/jabcode_decoder.{hpp,cpp}`, `src/c_api/barcode_c_api.cpp` (RGB/RGBA/BGR/BGRA) | Fraunhofer `jabcode` **13/13** (4c, 8c, V1–V2, docked 2-sym, rot90/180/270, 7° tilt, tinted, blurred) + negative grayscale rejected | **Implemented and independently verified** (synthetic RGB; camera photos pending) |
 
-| Symbology | Standard / Spec | Reference Repos | Feasibility / Blocker | Status |
+## 3. Researched 2D & Composite Symbologies — Blocked / Not Implemented
+
+| Symbology / Feature | Standard / Spec | Reference Repos | Exact Technical / Legal Blocker | Status |
 |---|---|---|---|---|
-| QR Code Model 1 | JIS X 0510 (legacy) | `zxing_cpp` (Apache-2.0) | Rare legacy format; no dedicated independent test set in `third_party/` | **Researched but not implemented** |
-| GS1 Composite (CC-A/B/C) | ISO/IEC 24723 | `zint` (gen), `bwip-js` (gen) | Requires pairing 1D DataBar/EAN/GS1-128 with MicroPDF417/CC | **Not implemented** (linear EAN-13/GS1-128 components already decode independently) |
-| Ultracode | AIM Ultracode | `zint` (gen) | Color 2D matrix; very high complexity | **Unsupported** |
-| JAB Code | ISO/IEC 23634 | Fraunhofer ref (**LGPL-2.1**) | Polychrome LDPC; LGPL reference excluded | **Unsupported** |
-| SQRC / Frame QR | DENSO WAVE proprietary | None permissive | Proprietary extensions | **Unsupported** |
+| Apple App Clip Code | Proprietary Apple circular visual code (`https://` URL ≤128-bit payload) | `rs/appclipcode` (`47939535`, MIT) | Apple publishes only URL rules/generator CLI; decompression requires 1.70 MB of opaque binary frequency tries (`h.data`, `spq.data`, `cpq.data`) extracted from proprietary `URLCompression.framework`; NFC variant carries physical tag unreadable from images | **Blocked (unpublished proprietary spec)** |
+| SQRC | DENSO WAVE proprietary | None permissive | Public payload mirrors standard QR Model 2; private data uses proprietary encryption & authorized hardware/SDK keys | **Blocked (proprietary keys)** |
+| Frame QR | DENSO WAVE proprietary | None permissive | Custom canvas-area marker layout specification is unpublished and proprietary to DENSO WAVE | **Blocked (proprietary spec)** |
 | Datastrip 2D / SuperCode | Legacy/proprietary | None in `third_party/` | No open spec or test vectors available | **Unsupported** |
 | Data Matrix ECC 000–140 | Legacy ISO/IEC 16022 | None permissive | Obsolete convolutional ECC | **Unsupported** |
 
