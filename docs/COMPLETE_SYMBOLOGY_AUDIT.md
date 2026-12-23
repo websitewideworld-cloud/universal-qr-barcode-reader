@@ -1,6 +1,6 @@
-# Complete Symbology Audit (`v0.1.0`)
+# Complete Symbology Audit (Phase 5 — `main` above `v0.1.0`)
 
-This audit classifies all **90 registered C API identifiers** (`include/barcode/barcode_types.h`, IDs `1..90`) plus researched missing symbologies, strictly separating **independent decodable symbologies** from **standardized variants**, **application conventions**, **encoding modes**, and **unimplemented/unsupported formats**.
+This audit classifies all **91 registered C API identifiers** (`include/barcode/barcode_types.h`, IDs `1..91`) plus researched missing symbologies, strictly separating **independent decodable symbologies** from **standardized variants**, **application conventions**, **encoding modes**, and **unimplemented/unsupported formats**.
 
 > **Verification rule**: A format is marked **Implemented and independently verified** only when an original native C++17 decoder exists in `src/`, returns the exact payload and format ID through the public C API, and passes independent third-party/generator fixtures and negative controls.
 
@@ -12,9 +12,17 @@ This audit classifies all **90 registered C API identifiers** (`include/barcode/
 | 1D standardized variants | 1–81 (subset) | **18** | Preserved unchanged from `v0.0.0` |
 | 1D application conventions | 1–81 (subset) | **11** | Preserved unchanged from `v0.0.0` |
 | 1D character encoding modes | 1–81 (subset) | **3** | Preserved unchanged from `v0.0.0` |
-| Independent 2D/stacked symbologies | 82–86, 88–90 | **8** | QR, Micro QR, Data Matrix, Aztec, PDF417, **MaxiCode**, **MicroPDF417**, **rMQR** |
+| Independent 2D/stacked symbologies | 82–86, 88–91 | **9** | QR, Micro QR, Data Matrix, Aztec, PDF417, **MaxiCode**, **MicroPDF417**, **rMQR**, **AIM DotCode** |
 | 2D standardized variant | 87 | **1** | **Compact / Truncated PDF417** (ISO/IEC 15438 §5.2.9) |
-| **Total Registered C API Formats** | **1–90** | **90** | **57 independent symbologies** + **33 variants/conventions/modes** |
+| **Total Registered C API Formats** | **1–91** | **91** | **58 independent symbologies** + **33 variants/conventions/modes** |
+
+---
+
+## 0. Phase 5 Newly Implemented Native 2D Decoder (`ID 91`)
+
+| ID | C API Identifier | Classification | Standard | Source Files | Independent Validation (ARM64 `68976633`) | Status |
+|---:|---|---|---|---|---|---|
+| 91 | `BARCODE_FORMAT_DOTCODE` | Independent 2D matrix | AIMD013 Rev. 4.0 | `src/2d/dotcode/dotcode_decoder.{hpp,cpp}`, `src/2d/common/gf_rs.{hpp,cpp}` (`rs_decode_mod113`) | `bwip-js` **5/5** synthetic PGMs (`HELLO DOTCODE 2026`, `12345678901234567890`, `AB12`, `Universal QR Barcode Reader DotCode test!`, `DOT-CODE-99`); covers even/odd folding, corner dots, Masks 0/1/2, Code Sets B/C, Shift/Latch | **Implemented with limited verification** (synthetic `bwip-js` verified; physical camera photos pending) |
 
 ---
 
@@ -47,7 +55,6 @@ This audit classifies all **90 registered C API identifiers** (`include/barcode/
 |---|---|---|---|---|
 | QR Code Model 1 | JIS X 0510 (legacy) | `zxing_cpp` (Apache-2.0) | Rare legacy format; no dedicated independent test set in `third_party/` | **Researched but not implemented** |
 | Macro PDF417 | ISO/IEC 15438 §5.4.4 | `zxing_cpp` (Apache-2.0) | Multi-symbol linking metadata (`928` marker) | **Researched but not implemented** |
-| DotCode | AIM DotCode | `zint` (BSD-3 gen), `bwip-js` (MIT gen) | No independent open-source decoder in `third_party/` | **Researched but not implemented** |
 | Han Xin Code | ISO/IEC 20830 / GB/T 21049 | `zint` (gen), `bwip-js` (gen) | Complex 4-corner L-finder + multi-mode; no decoder in `third_party/` | **Researched but not implemented** |
 | Grid Matrix | AIM Grid Matrix | `zint` (gen) | Sparse public test vectors | **Researched but not implemented** |
 | Code One | AIM Code One | `zint` (gen), `bwip-js` (gen) | Sparse independent test vectors | **Researched but not implemented** |

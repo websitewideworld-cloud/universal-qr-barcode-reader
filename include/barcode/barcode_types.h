@@ -119,7 +119,8 @@ typedef enum barcode_format {
     BARCODE_FORMAT_COMPACT_PDF417 = 87,
     BARCODE_FORMAT_MAXICODE = 88,
     BARCODE_FORMAT_MICRO_PDF417 = 89,
-    BARCODE_FORMAT_RMQR_CODE = 90
+    BARCODE_FORMAT_RMQR_CODE = 90,
+    BARCODE_FORMAT_DOTCODE = 91
 } barcode_format_t;
 
 typedef struct barcode_rect {

@@ -15,11 +15,11 @@ namespace {
 
 void test_format_registry() {
     const size_t n = barcode_engine_get_supported_formats(nullptr, 0);
-    assert(n == 90);
+    assert(n == 91);
     std::vector<barcode_format_t> fmts(n);
-    assert(barcode_engine_get_supported_formats(fmts.data(), n) == 90);
+    assert(barcode_engine_get_supported_formats(fmts.data(), n) == 91);
     bool has_qr = false, has_mqr = false, has_dm = false, has_az = false, has_pdf = false;
-    bool has_cpdf = false, has_maxi = false, has_mpdf = false, has_rmqr = false;
+    bool has_cpdf = false, has_maxi = false, has_mpdf = false, has_rmqr = false, has_dc = false;
     for (auto f : fmts) {
         if (f == BARCODE_FORMAT_QR_CODE) {
             has_qr = true;
@@ -39,10 +39,12 @@ void test_format_registry() {
             has_mpdf = true;
         } else if (f == BARCODE_FORMAT_RMQR_CODE) {
             has_rmqr = true;
+        } else if (f == BARCODE_FORMAT_DOTCODE) {
+            has_dc = true;
         }
     }
     assert(has_qr && has_mqr && has_dm && has_az && has_pdf && has_cpdf && has_maxi && has_mpdf &&
-           has_rmqr);
+           has_rmqr && has_dc);
 }
 
 void rs_encode_gf2m(const barcode::twod::GfField &f, const std::vector<int> &data, int ec_count,
@@ -217,6 +219,69 @@ void test_rs_mod929_erasures() {
     }
 }
 
+void test_rs_mod113_roundtrip() {
+    auto mod113 = [](int x) {
+        int r = x % 113;
+        return r < 0 ? r + 113 : r;
+    };
+    auto mul113 = [&](int a, int b) { return mod113(a * b); };
+    const int ec_count = 6;
+    std::vector<int> exp3(16, 1);
+    for (int i = 1; i < 16; ++i) {
+        exp3[static_cast<size_t>(i)] = mul113(exp3[static_cast<size_t>(i - 1)], 3);
+    }
+    std::vector<int> gen = {1};
+    for (int i = 1; i <= ec_count; ++i) {
+        const int root = exp3[static_cast<size_t>(i)];
+        std::vector<int> next(gen.size() + 1u, 0);
+        for (size_t j = 0; j < gen.size(); ++j) {
+            next[j] = mod113(next[j] + gen[j]);
+            next[j + 1] = mod113(next[j + 1] - mul113(gen[j], root));
+        }
+        gen = std::move(next);
+    }
+    const std::vector<int> data = {0, 106, 40, 37, 44, 44, 47};
+    std::vector<int> cw = data;
+    cw.resize(data.size() + static_cast<size_t>(ec_count), 0);
+    for (size_t i = 0; i < data.size(); ++i) {
+        const int coef = cw[i];
+        if (coef == 0) {
+            continue;
+        }
+        for (size_t j = 0; j < gen.size(); ++j) {
+            cw[i + j] = mod113(cw[i + j] - mul113(coef, gen[j]));
+        }
+    }
+    for (size_t i = 0; i < data.size(); ++i) {
+        cw[i] = data[i];
+    }
+    for (size_t i = data.size(); i < cw.size(); ++i) {
+        cw[i] = mod113(-cw[i]);
+    }
+    // 2 unknown errors (<= ec_count/2 = 3)
+    {
+        std::vector<int> corrupted = cw;
+        corrupted[1] = mod113(corrupted[1] + 17);
+        corrupted[9] = mod113(corrupted[9] + 55);
+        assert(barcode::twod::rs_decode_mod113(corrupted, ec_count));
+        assert(corrupted == cw);
+    }
+    // 2 erasures + 1 error
+    {
+        std::vector<int> corrupted = cw;
+        corrupted[0] = 0;
+        corrupted[3] = 0;
+        corrupted[8] = mod113(corrupted[8] + 29);
+        assert(barcode::twod::rs_decode_mod113(corrupted, ec_count, {0, 3}));
+        assert(corrupted == cw);
+    }
+    // Unrecoverable: 7 erasures > 6
+    {
+        std::vector<int> corrupted = cw;
+        assert(!barcode::twod::rs_decode_mod113(corrupted, ec_count, {0, 1, 2, 3, 4, 5, 6}));
+    }
+}
+
 void test_negative_noise() {
     barcode_engine_t *engine = barcode_engine_create();
     assert(engine != nullptr);
@@ -240,6 +305,7 @@ int main() {
     test_format_registry();
     test_rs_roundtrip();
     test_rs_mod929_erasures();
+    test_rs_mod113_roundtrip();
     test_perspective_transform();
     test_negative_noise();
     std::printf("test_2d_decoders: PASS\n");

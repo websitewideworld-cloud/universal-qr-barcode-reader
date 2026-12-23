@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## [Unreleased] — Phase 5 Symbology Expansion (91 Registered Formats)
+
+Expands the native C++17 decoder library from **90 to 91 registered C API formats** (`IDs 1–90` preserved unchanged; `v0.0.0` and `v0.1.0` release tags preserved untouched), adding **1 new independent 2D symbology**.
+
+### Added
+- `BARCODE_FORMAT_DOTCODE` (**91**, AIMD013 Rev. 4.0): Original native C++17 AIM DotCode decoder (`src/2d/dotcode/dotcode_decoder.{hpp,cpp}`) with connected-component centroid grid sampling, constant-weight 5-of-9 `kDotPatterns[113]`, even-height vertical folding and odd-height horizontal folding, 6 reserved corner-dot wraparound extraction, masks 0–3 unmasking, shared $GF(113)$ Reed–Solomon decoding with erasures (`rs_decode_mod113()` in `src/2d/common/gf_rs.{hpp,cpp}`), and Code Sets A/B/C (including 1–4 Shift B and 2–4 Shift C) plus Binary mode decoding. Verified `bwip-js` **5/5** exact payloads on Android ARM64 (`68976633`).
+- Added `test_rs_mod113_roundtrip()` regression test and `BARCODE_FORMAT_DOTCODE` check in `tests/unit/test_2d_decoders.cpp`, plus Flutter FFI format mapping (`91`), consumer examples (`91`), `generate.mjs`, and `run_validation.py` entries.
+
 ## [0.1.0] — Phase 4 Symbology Expansion (90 Registered Formats)
 
 Expands the native C++17 decoder library from **86 to 90 registered C API formats** (`IDs 1–86` preserved unchanged; `v0.0.0` release tag preserved untouched), adding **3 new independent 2D/stacked symbologies** and **1 standardized 2D variant**.

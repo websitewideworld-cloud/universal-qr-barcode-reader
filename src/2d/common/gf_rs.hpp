@@ -64,6 +64,13 @@ bool rs_decode_gf2m(const GfField &field, std::vector<int> &codewords, int ec_co
 bool rs_decode_mod929(std::vector<int> &codewords, int ec_count,
                       const std::vector<int> &erasures = {});
 
+/**
+ * @brief Decodes DotCode Reed-Solomon codewords over prime field GF(113)
+ *        (generator roots 3^1..3^ec_count). Supports optional known erasure indices.
+ */
+bool rs_decode_mod113(std::vector<int> &codewords, int ec_count,
+                      const std::vector<int> &erasures = {});
+
 } // namespace barcode::twod
 
 #endif // BARCODE_2D_GF_RS_HPP
