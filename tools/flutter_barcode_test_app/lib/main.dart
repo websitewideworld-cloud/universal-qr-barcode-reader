@@ -32,7 +32,14 @@ class BarcodeScannerApp extends StatelessWidget {
 }
 
 class ScannerPage extends StatefulWidget {
-  const ScannerPage({super.key});
+  const ScannerPage({
+    super.key,
+    this.cameraConfig = ScanConfig.cameraFast,
+    this.galleryConfig = ScanConfig.galleryRobust,
+  });
+
+  final ScanConfig cameraConfig;
+  final ScanConfig galleryConfig;
 
   @override
   State<ScannerPage> createState() => _ScannerPageState();
@@ -49,7 +56,7 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   String? _cameraError;
 
   List<DecodedBarcode> _lastResults = const [];
-  final ScanStabilityGate _stabilityGate = ScanStabilityGate();
+  late final ScanStabilityGate _stabilityGate;
   int _sessionEpoch = 0;
   DateTime _lastDecodeAt = DateTime.fromMillisecondsSinceEpoch(0);
   String? _statusNote;
@@ -59,6 +66,11 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _stabilityGate = ScanStabilityGate(
+      requiredConsecutiveHits: widget.cameraConfig.requiredStableFrames,
+      stabilityWindow: widget.cameraConfig.stabilityWindow,
+      duplicateCooldown: widget.cameraConfig.duplicateCooldown,
+    );
     WidgetsBinding.instance.addObserver(this);
     _initScanner();
   }
@@ -140,23 +152,24 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
 
     final payload = cameraImageToGraySquare(
       image,
-      roiFraction: ScanConfig.cameraFast.roiFraction,
+      roiFraction: widget.cameraConfig.roiFraction,
     );
     if (payload == null) return;
 
     _isDecodingFrame = true;
     final epoch = _sessionEpoch;
     final sensorOrientation = _cameraController?.description.sensorOrientation ?? 0;
-    final opts = ScanConfig.cameraFast.toNativeOptions(
+    final opts = widget.cameraConfig.toNativeOptions(
       orientationHintOverride: sensorOrientation,
     );
     _worker!.decode(payload, options: opts).then((results) {
       // Drop stale results if camera was paused/stopped or gallery scan started.
       if (!mounted || epoch != _sessionEpoch || _isGalleryBusy || results.isEmpty) return;
-      final filtered = filterByMinSize(
+      final sized = filterByMinSize(
         results,
-        minSizePx: ScanConfig.cameraFast.minBarcodeSizePx,
+        minSizePx: widget.cameraConfig.minBarcodeSizePx,
       );
+      final filtered = filterByFormats(sized, widget.cameraConfig.allowedFormats);
       if (filtered.isEmpty) return;
       if (!_stabilityGate.accept(filtered)) return;
       setState(() {
@@ -198,15 +211,16 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
 
       final results = await _worker!.decode(
         payload,
-        options: ScanConfig.galleryRobust.toNativeOptions(),
+        options: widget.galleryConfig.toNativeOptions(),
       );
       if (!mounted) return;
-      if (results.isEmpty) {
+      final filtered = filterByFormats(results, widget.galleryConfig.allowedFormats);
+      if (filtered.isEmpty) {
         setState(() => _statusNote = 'No barcode found in selected image.');
       } else {
-        _stabilityGate.markConfirmed(results);
+        _stabilityGate.markConfirmed(filtered);
         setState(() {
-          _lastResults = results;
+          _lastResults = filtered;
           _statusNote = null;
         });
       }
@@ -290,7 +304,9 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
             ),
 
           // Centered square scanning frame overlay
-          const IgnorePointer(child: _SquareScannerOverlay()),
+          IgnorePointer(
+            child: _SquareScannerOverlay(roiFraction: widget.cameraConfig.roiFraction),
+          ),
 
           // Top instruction
           SafeArea(
@@ -399,20 +415,26 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
 }
 
 class _SquareScannerOverlay extends StatelessWidget {
-  const _SquareScannerOverlay();
+  const _SquareScannerOverlay({this.roiFraction = 0.78});
+
+  final double roiFraction;
 
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      painter: _OverlayPainter(),
+      painter: _OverlayPainter(roiFraction: roiFraction),
     );
   }
 }
 
 class _OverlayPainter extends CustomPainter {
+  const _OverlayPainter({required this.roiFraction});
+
+  final double roiFraction;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final frameSide = size.shortestSide * 0.72;
+    final frameSide = size.shortestSide * roiFraction;
     final rect = Rect.fromCenter(
       center: Offset(size.width / 2, size.height / 2 - 20),
       width: frameSide,
@@ -433,5 +455,6 @@ class _OverlayPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _OverlayPainter oldDelegate) =>
+      oldDelegate.roiFraction != roiFraction;
 }

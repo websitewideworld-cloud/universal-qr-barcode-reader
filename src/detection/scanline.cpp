@@ -27,6 +27,14 @@ inline void push_run(std::vector<int32_t> &runs, bool is_bar, bool &cur_bar, int
     }
 }
 
+struct ScanlineScratch {
+    std::vector<uint8_t> work;
+    std::vector<int32_t> blk_thr;
+    std::vector<int32_t> blk_cx;
+    std::vector<int32_t> left_thr;
+    std::vector<int32_t> right_thr;
+};
+
 } // namespace
 
 void extract_run_lengths(const uint8_t *row, int32_t width, std::vector<int32_t> &out_runs,
@@ -71,8 +79,12 @@ void extract_run_lengths_mode(const uint8_t *row, int32_t width, ScanlineMode mo
         return;
     }
 
+    // Reuse per-thread scratch buffers to avoid heap churn across scanlines
+    thread_local ScanlineScratch scratch;
+
     // Prepare filtered/pre-processed intensities for adaptive & subpixel modes
-    std::vector<uint8_t> work(static_cast<size_t>(width));
+    auto &work = scratch.work;
+    work.resize(static_cast<size_t>(width));
     if (mode == ScanlineMode::LocalAdaptiveMedian3) {
         for (int32_t x = 0; x < width; ++x) {
             const uint8_t a = row[x > 0 ? x - 1 : 0];
@@ -106,8 +118,10 @@ void extract_run_lengths_mode(const uint8_t *row, int32_t width, ScanlineMode mo
     const int32_t nb = std::max<int32_t>(1, (width + bw - 1) / bw);
     const int32_t active_thresh = std::max<int32_t>(14, global_range / 4);
 
-    std::vector<int32_t> blk_thr(static_cast<size_t>(nb), -1);
-    std::vector<int32_t> blk_cx(static_cast<size_t>(nb), 0);
+    auto &blk_thr = scratch.blk_thr;
+    blk_thr.assign(static_cast<size_t>(nb), -1);
+    auto &blk_cx = scratch.blk_cx;
+    blk_cx.assign(static_cast<size_t>(nb), 0);
     bool any_active = false;
 
     for (int32_t b = 0; b < nb; ++b) {
@@ -132,8 +146,10 @@ void extract_run_lengths_mode(const uint8_t *row, int32_t width, ScanlineMode mo
         const int32_t gmid = (static_cast<int32_t>(min_val) + static_cast<int32_t>(max_val)) / 2;
         std::fill(blk_thr.begin(), blk_thr.end(), gmid);
     } else {
-        std::vector<int32_t> left_thr(static_cast<size_t>(nb), -1);
-        std::vector<int32_t> right_thr(static_cast<size_t>(nb), -1);
+        auto &left_thr = scratch.left_thr;
+        left_thr.assign(static_cast<size_t>(nb), -1);
+        auto &right_thr = scratch.right_thr;
+        right_thr.assign(static_cast<size_t>(nb), -1);
         int32_t last = -1;
         for (int32_t b = 0; b < nb; ++b) {
             if (blk_thr[static_cast<size_t>(b)] >= 0) {

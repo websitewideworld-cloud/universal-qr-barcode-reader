@@ -104,7 +104,25 @@ struct DecodeScratch {
     std::vector<int32_t> runs;
     std::vector<uint8_t> smoothed_row;
     std::vector<uint8_t> column;
+    std::vector<int32_t> scan_indices;
 };
+
+void build_center_first_indices(int32_t dim, int32_t step, std::vector<int32_t> &out) {
+    out.clear();
+    if (dim <= 0 || step <= 0) {
+        return;
+    }
+    const int32_t mid = dim / 2;
+    out.push_back(mid);
+    for (int32_t offset = step; mid - offset >= 0 || mid + offset < dim; offset += step) {
+        if (mid - offset >= 0) {
+            out.push_back(mid - offset);
+        }
+        if (mid + offset < dim) {
+            out.push_back(mid + offset);
+        }
+    }
+}
 
 DecodeScratch &get_decode_scratch() {
     thread_local DecodeScratch scratch;
@@ -215,9 +233,13 @@ static void add_unique_symbol(barcode_result_list_t *list, barcode::DecodedSymbo
 }
 
 static bool run_image_decoders(barcode_engine_t *engine, const barcode::GrayImageView &view,
-                               bool weak_only, int32_t base_orient, barcode_result_list_t *list) {
+                               bool weak_only, int32_t base_orient, barcode_result_list_t *list,
+                               int32_t max_results = 0) {
     const size_t before = list->storage.size();
     for (const auto &decoder : engine->decoders) {
+        if (reached_max(list, max_results)) {
+            break;
+        }
         const bool is_weak = is_weak_fallback_format(decoder->format());
         if (weak_only ? !is_weak : is_weak) {
             continue;
@@ -233,23 +255,27 @@ static bool run_image_decoders(barcode_engine_t *engine, const barcode::GrayImag
 
 static bool run_scanline_consensus(barcode_engine_t *engine, const barcode::GrayImageView &view,
                                    barcode::ScanlineMode mode, bool invert, int32_t num_samples,
-                                   int32_t base_orient, barcode_result_list_t *list) {
+                                   int32_t base_orient, barcode_result_list_t *list,
+                                   int32_t max_results = 0) {
     using Key = std::pair<barcode_format_t, std::string>;
     struct Vote {
         int32_t hits = 0;
+        bool emitted = false;
         barcode::DecodedSymbol first_sym;
     };
 
     DecodeScratch &scratch = get_decode_scratch();
     std::vector<int32_t> &runs = scratch.runs;
+    std::vector<int32_t> &scan_indices = scratch.scan_indices;
     bool found_any = false;
 
-    // Horizontal scanlines across rows
+    // Horizontal scanlines across rows (center-first ordering for faster early lock)
     {
         std::map<Key, Vote> votes;
         const int32_t step = std::max<int32_t>(1, view.height / num_samples);
+        build_center_first_indices(view.height, step, scan_indices);
         std::vector<uint8_t> &smoothed_row = scratch.smoothed_row;
-        for (int32_t y = 0; y < view.height; y += step) {
+        for (int32_t y : scan_indices) {
             const uint8_t *row_ptr = view.row(y);
             if (mode == barcode::ScanlineMode::Subpixel4xSharpen && view.height >= 3) {
                 smoothed_row.resize(static_cast<size_t>(view.width));
@@ -281,13 +307,26 @@ static bool run_scanline_consensus(barcode_engine_t *engine, const barcode::Gray
                         v.first_sym = std::move(sym);
                     }
                     ++v.hits;
+                    if (max_results > 0 && !v.emitted &&
+                        v.hits >= min_consensus_hits(view.height, k.first, k.second)) {
+                        v.emitted = true;
+                        add_unique_symbol(list, std::move(v.first_sym));
+                        found_any = true;
+                        if (reached_max(list, max_results)) {
+                            return true;
+                        }
+                    }
                 }
             }
         }
         for (auto &kv : votes) {
+            if (kv.second.emitted) {
+                continue;
+            }
             const int32_t min_hits =
                 min_consensus_hits(view.height, kv.first.first, kv.first.second);
             if (kv.second.hits >= min_hits) {
+                kv.second.emitted = true;
                 add_unique_symbol(list, std::move(kv.second.first_sym));
                 found_any = true;
             }
@@ -301,9 +340,10 @@ static bool run_scanline_consensus(barcode_engine_t *engine, const barcode::Gray
     {
         std::map<Key, Vote> votes;
         const int32_t x_step = std::max<int32_t>(1, view.width / num_samples);
+        build_center_first_indices(view.width, x_step, scan_indices);
         std::vector<uint8_t> &column = scratch.column;
         column.resize(static_cast<size_t>(view.height));
-        for (int32_t x = 0; x < view.width; x += x_step) {
+        for (int32_t x : scan_indices) {
             for (int32_t y = 0; y < view.height; ++y) {
                 column[static_cast<size_t>(y)] = view.row(y)[x];
             }
@@ -328,13 +368,26 @@ static bool run_scanline_consensus(barcode_engine_t *engine, const barcode::Gray
                         v.first_sym = std::move(sym);
                     }
                     ++v.hits;
+                    if (max_results > 0 && !v.emitted &&
+                        v.hits >= min_consensus_hits(view.width, k.first, k.second)) {
+                        v.emitted = true;
+                        add_unique_symbol(list, std::move(v.first_sym));
+                        found_any = true;
+                        if (reached_max(list, max_results)) {
+                            return true;
+                        }
+                    }
                 }
             }
         }
         for (auto &kv : votes) {
+            if (kv.second.emitted) {
+                continue;
+            }
             const int32_t min_hits =
                 min_consensus_hits(view.width, kv.first.first, kv.first.second);
             if (kv.second.hits >= min_hits) {
+                kv.second.emitted = true;
                 add_unique_symbol(list, std::move(kv.second.first_sym));
                 found_any = true;
             }
@@ -344,27 +397,28 @@ static bool run_scanline_consensus(barcode_engine_t *engine, const barcode::Gray
 }
 
 static bool try_structured_view(barcode_engine_t *engine, const barcode::GrayImageView &view,
-                                int32_t base_orient, bool fast_only, barcode_result_list_t *list) {
-    if (run_image_decoders(engine, view, false, base_orient, list)) {
+                                int32_t base_orient, bool fast_only, barcode_result_list_t *list,
+                                int32_t max_results = 0) {
+    if (run_image_decoders(engine, view, false, base_orient, list, max_results)) {
         return true;
     }
     if (run_scanline_consensus(engine, view, barcode::ScanlineMode::GlobalMidpoint, false, 16,
-                               base_orient, list)) {
+                               base_orient, list, max_results)) {
         return true;
     }
     if (run_scanline_consensus(engine, view, barcode::ScanlineMode::LocalAdaptive, false, 24,
-                               base_orient, list)) {
+                               base_orient, list, max_results)) {
         return true;
     }
     if (fast_only) {
         return false;
     }
     if (run_scanline_consensus(engine, view, barcode::ScanlineMode::LocalAdaptiveMedian3, false, 24,
-                               base_orient, list)) {
+                               base_orient, list, max_results)) {
         return true;
     }
     if (run_scanline_consensus(engine, view, barcode::ScanlineMode::Subpixel4xSharpen, false, 24,
-                               base_orient, list)) {
+                               base_orient, list, max_results)) {
         return true;
     }
     return false;
@@ -514,10 +568,10 @@ static barcode_status_t decode_gray_view(barcode_engine_t *engine,
         }
     }
     if ((list->storage.empty() || has_composite_2d) && !reached_max(list, max_results)) {
-        if (!try_structured_view(engine, work_view, 0, false, list)) {
+        if (!try_structured_view(engine, work_view, 0, !enable_adaptive, list, max_results)) {
             if (has_border && !reached_max(list, max_results)) {
                 work_view = stripped;
-                try_structured_view(engine, work_view, 0, false, list);
+                try_structured_view(engine, work_view, 0, !enable_adaptive, list, max_results);
             }
         }
     }
@@ -546,10 +600,10 @@ static barcode_status_t decode_gray_view(barcode_engine_t *engine,
             if (!rv.is_valid()) {
                 continue;
             }
-            if (run_image_decoders(engine, rv, false, deg, list) ||
+            if (run_image_decoders(engine, rv, false, deg, list, max_results) ||
                 (deg == 180 &&
                  run_scanline_consensus(engine, rv, barcode::ScanlineMode::LocalAdaptive, false, 16,
-                                        deg, list))) {
+                                        deg, list, max_results))) {
                 break;
             }
         }
@@ -565,11 +619,11 @@ static barcode_status_t decode_gray_view(barcode_engine_t *engine,
             if (!sv.is_valid()) {
                 continue;
             }
-            if (run_image_decoders(engine, sv, false, 0, list) ||
+            if (run_image_decoders(engine, sv, false, 0, list, max_results) ||
                 run_scanline_consensus(engine, sv, barcode::ScanlineMode::LocalAdaptive, false, 24,
-                                       0, list) ||
+                                       0, list, max_results) ||
                 run_scanline_consensus(engine, sv, barcode::ScanlineMode::Subpixel4xSharpen, false,
-                                       24, 0, list)) {
+                                       24, 0, list, max_results)) {
                 break;
             }
         }
@@ -579,7 +633,7 @@ static barcode_status_t decode_gray_view(barcode_engine_t *engine,
     if (list->storage.empty() && enable_inverted && !reached_max(list, max_results)) {
         barcode::GrayImageView iv = barcode::make_inverted(work_view, scratch.inv_buf);
         if (iv.is_valid()) {
-            try_structured_view(engine, iv, 0, false, list);
+            try_structured_view(engine, iv, 0, !enable_adaptive, list, max_results);
         }
     }
 

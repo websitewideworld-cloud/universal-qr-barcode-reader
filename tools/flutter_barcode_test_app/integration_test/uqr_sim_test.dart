@@ -54,6 +54,74 @@ void main() {
       final blank = Uint8List(64 * 16)..fillRange(0, 64 * 16, 255);
       final blankResults = engine.decodeGray(blank, 64, 16, 64);
       expect(blankResults, isEmpty);
+
+      // Options-based decodeGray: maxResults=1, enableAdaptive=false (fast mode)
+      final fastResults = engine.decodeGray(
+        img,
+        w,
+        h,
+        w,
+        options: const BarcodeDecodeOptions(maxResults: 1, enableAdaptive: false),
+      );
+      expect(fastResults.length, 1);
+      expect(fastResults.first.format, 26); // BARCODE_FORMAT_CODE_39
+      expect(fastResults.first.text, 'A1');
+
+      // Inverted Code 39: enableInverted=false rejects, enableInverted=true decodes
+      final invImg = Uint8List.fromList(img.map((v) => 255 - v).toList(growable: false));
+      final noInvResults = engine.decodeGray(
+        invImg,
+        w,
+        h,
+        w,
+        options: const BarcodeDecodeOptions(enableInverted: false),
+      );
+      expect(noInvResults, isEmpty);
+
+      final invResults = engine.decodeGray(
+        invImg,
+        w,
+        h,
+        w,
+        options: const BarcodeDecodeOptions(enableInverted: true),
+      );
+      expect(invResults.length, 1);
+      expect(invResults.first.format, 26); // BARCODE_FORMAT_CODE_39
+      expect(invResults.first.text, 'A1');
+
+      // Low-contrast uniform frame (range 7) rejected by minContrastRange=10
+      final lowContrast = Uint8List(64 * 64);
+      for (var i = 0; i < lowContrast.length; i++) {
+        lowContrast[i] = 120 + (i % 8);
+      }
+      final lowContrastResults = engine.decodeGray(
+        lowContrast,
+        64,
+        64,
+        64,
+        options: const BarcodeDecodeOptions(minContrastRange: 10),
+      );
+      expect(lowContrastResults, isEmpty);
+
+      // RGBA8888 decodeImage with options
+      final rgba = Uint8List(w * h * 4);
+      for (var i = 0; i < img.length; i++) {
+        rgba[i * 4 + 0] = img[i];
+        rgba[i * 4 + 1] = img[i];
+        rgba[i * 4 + 2] = img[i];
+        rgba[i * 4 + 3] = 255;
+      }
+      final rgbaResults = engine.decodeImage(
+        rgba,
+        w,
+        h,
+        w * 4,
+        2, // BARCODE_PIXEL_FORMAT_RGBA8888
+        options: const BarcodeDecodeOptions(maxResults: 1),
+      );
+      expect(rgbaResults.length, 1);
+      expect(rgbaResults.first.format, 26); // BARCODE_FORMAT_CODE_39
+      expect(rgbaResults.first.text, 'A1');
     } finally {
       engine.dispose();
     }
