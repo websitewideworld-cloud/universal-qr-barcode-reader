@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'ffi/barcode_ffi.dart';
 import 'scanner/decode_worker.dart';
 import 'scanner/image_converter.dart';
+import 'scanner/scan_filter.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -48,13 +49,13 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   String? _cameraError;
 
   List<DecodedBarcode> _lastResults = const [];
-  String? _lastKey;
+  final ScanStabilityGate _stabilityGate = ScanStabilityGate();
+  int _sessionEpoch = 0;
   DateTime _lastDecodeAt = DateTime.fromMillisecondsSinceEpoch(0);
-  DateTime _lastResultAt = DateTime.fromMillisecondsSinceEpoch(0);
   String? _statusNote;
 
   static const Duration _frameThrottle = Duration(milliseconds: 220);
-  static const Duration _duplicateCooldown = Duration(seconds: 3);
+  static const int _minCameraBarcodePx = 24;
 
   @override
   void initState() {
@@ -142,17 +143,15 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
     if (payload == null) return;
 
     _isDecodingFrame = true;
+    final epoch = _sessionEpoch;
     _worker!.decode(payload).then((results) {
-      if (!mounted || results.isEmpty) return;
-      final key = results.map((r) => '${r.format}:${r.text}').join('|');
-      final hitTime = DateTime.now();
-      if (key == _lastKey && hitTime.difference(_lastResultAt) < _duplicateCooldown) {
-        return;
-      }
-      _lastKey = key;
-      _lastResultAt = hitTime;
+      // Drop stale results if camera was paused/stopped or gallery scan started.
+      if (!mounted || epoch != _sessionEpoch || _isGalleryBusy || results.isEmpty) return;
+      final filtered = filterByMinSize(results, minSizePx: _minCameraBarcodePx);
+      if (filtered.isEmpty) return;
+      if (!_stabilityGate.accept(filtered)) return;
       setState(() {
-        _lastResults = results;
+        _lastResults = filtered;
         _statusNote = null;
       });
     }).catchError((Object _) {
@@ -164,6 +163,7 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
 
   Future<void> _pickFromGallery() async {
     if (_isGalleryBusy || _worker == null) return;
+    _sessionEpoch++;
     setState(() {
       _isGalleryBusy = true;
       _statusNote = 'Decoding image...';
@@ -192,8 +192,7 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
       if (results.isEmpty) {
         setState(() => _statusNote = 'No barcode found in selected image.');
       } else {
-        _lastKey = results.map((r) => '${r.format}:${r.text}').join('|');
-        _lastResultAt = DateTime.now();
+        _stabilityGate.markConfirmed(results);
         setState(() {
           _lastResults = results;
           _statusNote = null;
@@ -211,6 +210,8 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   }
 
   Future<void> _stopCamera() async {
+    _sessionEpoch++;
+    _stabilityGate.reset();
     final controller = _cameraController;
     _cameraController = null;
     if (controller != null) {

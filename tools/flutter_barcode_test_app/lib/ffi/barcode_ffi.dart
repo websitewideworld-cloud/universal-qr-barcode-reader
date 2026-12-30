@@ -146,12 +146,16 @@ class DecodedBarcode {
     required this.text,
     required this.orientationDegrees,
     required this.decoderId,
+    this.boxWidth = 0,
+    this.boxHeight = 0,
   });
 
   final int format;
   final String text;
   final int orientationDegrees;
   final String decoderId;
+  final int boxWidth;
+  final int boxHeight;
 
   String get formatName => barcodeFormatName(format);
 }
@@ -248,6 +252,8 @@ class BarcodeEngineFfi {
               decoderId: resPtr.ref.decoderId != nullptr
                   ? resPtr.ref.decoderId.toDartString()
                   : '',
+              boxWidth: resPtr.ref.boundingBox.width,
+              boxHeight: resPtr.ref.boundingBox.height,
             ));
           }
         }
