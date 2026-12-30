@@ -192,17 +192,24 @@ class BarcodeEngineFfi {
   }
 
   static BarcodeEngineFfi open() {
-    final String libName;
+    final DynamicLibrary lib;
     if (Platform.isAndroid || Platform.isLinux) {
-      libName = 'libuniversal_qr_barcode_reader.so';
+      lib = DynamicLibrary.open('libuniversal_qr_barcode_reader.so');
     } else if (Platform.isWindows) {
-      libName = 'universal_qr_barcode_reader.dll';
-    } else if (Platform.isMacOS || Platform.isIOS) {
-      libName = 'libuniversal_qr_barcode_reader.dylib';
+      lib = DynamicLibrary.open('universal_qr_barcode_reader.dll');
+    } else if (Platform.isMacOS) {
+      lib = DynamicLibrary.open('libuniversal_qr_barcode_reader.dylib');
+    } else if (Platform.isIOS) {
+      try {
+        lib = DynamicLibrary.open('libuniversal_qr_barcode_reader.dylib');
+      } on ArgumentError {
+        // Statically linked into the iOS Runner executable via -force_load.
+        lib = DynamicLibrary.process();
+      }
     } else {
       throw UnsupportedError('Unsupported platform');
     }
-    return BarcodeEngineFfi._(DynamicLibrary.open(libName));
+    return BarcodeEngineFfi._(lib);
   }
 
   final DynamicLibrary _lib;
