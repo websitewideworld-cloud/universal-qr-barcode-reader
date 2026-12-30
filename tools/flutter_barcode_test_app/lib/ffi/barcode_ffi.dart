@@ -192,7 +192,7 @@ class BarcodeEngineFfi {
   }
 
   static BarcodeEngineFfi open() {
-    final DynamicLibrary lib;
+    DynamicLibrary lib;
     if (Platform.isAndroid || Platform.isLinux) {
       lib = DynamicLibrary.open('libuniversal_qr_barcode_reader.so');
     } else if (Platform.isWindows) {
