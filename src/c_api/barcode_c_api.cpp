@@ -101,6 +101,9 @@ struct DecodeScratch {
     std::vector<uint8_t> inv_buf;
     std::vector<uint8_t> skew_buf;
     std::vector<uint8_t> downscale_buf;
+    std::vector<int32_t> runs;
+    std::vector<uint8_t> smoothed_row;
+    std::vector<uint8_t> column;
 };
 
 DecodeScratch &get_decode_scratch() {
@@ -237,14 +240,15 @@ static bool run_scanline_consensus(barcode_engine_t *engine, const barcode::Gray
         barcode::DecodedSymbol first_sym;
     };
 
-    std::vector<int32_t> runs;
+    DecodeScratch &scratch = get_decode_scratch();
+    std::vector<int32_t> &runs = scratch.runs;
     bool found_any = false;
 
     // Horizontal scanlines across rows
     {
         std::map<Key, Vote> votes;
         const int32_t step = std::max<int32_t>(1, view.height / num_samples);
-        std::vector<uint8_t> smoothed_row;
+        std::vector<uint8_t> &smoothed_row = scratch.smoothed_row;
         for (int32_t y = 0; y < view.height; y += step) {
             const uint8_t *row_ptr = view.row(y);
             if (mode == barcode::ScanlineMode::Subpixel4xSharpen && view.height >= 3) {
@@ -297,7 +301,8 @@ static bool run_scanline_consensus(barcode_engine_t *engine, const barcode::Gray
     {
         std::map<Key, Vote> votes;
         const int32_t x_step = std::max<int32_t>(1, view.width / num_samples);
-        std::vector<uint8_t> column(static_cast<size_t>(view.height));
+        std::vector<uint8_t> &column = scratch.column;
+        column.resize(static_cast<size_t>(view.height));
         for (int32_t x = 0; x < view.width; x += x_step) {
             for (int32_t y = 0; y < view.height; ++y) {
                 column[static_cast<size_t>(y)] = view.row(y)[x];
