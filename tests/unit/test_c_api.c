@@ -1,8 +1,16 @@
 #include "barcode/barcode.h"
 
-#include <assert.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
+
+#define REQUIRE(cond)                                                                              \
+    do {                                                                                           \
+        if (!(cond)) {                                                                             \
+            fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);                        \
+            return 1;                                                                              \
+        }                                                                                          \
+    } while (0)
 
 /* Renders Code 39 "*A1*" with narrow=1, wide=3, inter-char space=1 */
 static void render_code39_a1(uint8_t *buf, int32_t width, int32_t height, int32_t scale,
@@ -29,52 +37,56 @@ static void render_code39_a1(uint8_t *buf, int32_t width, int32_t height, int32_
 }
 
 int main(void) {
-    assert(strcmp(barcode_engine_get_version(), BARCODE_VERSION_STRING) == 0);
+    REQUIRE(strcmp(barcode_engine_get_version(), BARCODE_VERSION_STRING) == 0);
 
     /* Safe no-op on NULL */
     barcode_decode_options_init(NULL);
 
     barcode_engine_t *engine = barcode_engine_create();
-    assert(engine != NULL);
+    REQUIRE(engine != NULL);
 
     barcode_result_list_t *results = NULL;
-    assert(barcode_engine_decode_gray(engine, NULL, 16, 16, 16, &results) ==
-           BARCODE_STATUS_INVALID_ARGUMENT);
-    assert(results == NULL);
+    barcode_status_t st = barcode_engine_decode_gray(engine, NULL, 16, 16, 16, &results);
+    REQUIRE(st == BARCODE_STATUS_INVALID_ARGUMENT);
+    REQUIRE(results == NULL);
 
     uint8_t blank[16 * 16] = {0};
-    assert(barcode_engine_decode_gray(engine, blank, 16, 16, 16, &results) ==
-           BARCODE_STATUS_NOT_FOUND);
-    assert(results != NULL);
-    assert(barcode_engine_get_result_count(results) == 0);
+    st = barcode_engine_decode_gray(engine, blank, 16, 16, 16, &results);
+    REQUIRE(st == BARCODE_STATUS_NOT_FOUND);
+    REQUIRE(results != NULL);
+    REQUIRE(barcode_engine_get_result_count(results) == 0);
 
     barcode_engine_free_results(results);
+    results = NULL;
 
     /* Uniform / low-contrast early rejection with ABI-compatible options */
     barcode_decode_options_t opts;
     barcode_decode_options_init(&opts);
-    assert(opts.struct_size == sizeof(barcode_decode_options_t));
-    assert(opts.min_contrast_range == 10);
+    REQUIRE(opts.struct_size == sizeof(barcode_decode_options_t));
+    REQUIRE(opts.min_contrast_range == 10);
 
     uint8_t low_contrast[64 * 64];
     for (size_t i = 0; i < sizeof(low_contrast); ++i) {
         low_contrast[i] = (uint8_t)(120 + (i % 8)); /* range = 7 <= 10 */
     }
-    assert(barcode_engine_decode_gray_with_options(engine, low_contrast, 64, 64, 64, &opts,
-                                                   &results) == BARCODE_STATUS_NOT_FOUND);
-    assert(results != NULL);
-    assert(barcode_engine_get_result_count(results) == 0);
+    st = barcode_engine_decode_gray_with_options(engine, low_contrast, 64, 64, 64, &opts, &results);
+    REQUIRE(st == BARCODE_STATUS_NOT_FOUND);
+    REQUIRE(results != NULL);
+    REQUIRE(barcode_engine_get_result_count(results) == 0);
     barcode_engine_free_results(results);
+    results = NULL;
 
     /* min_contrast_range = 0 disables early rejection and still returns NOT_FOUND on blank */
     {
         barcode_decode_options_t no_contrast_opts = opts;
         no_contrast_opts.min_contrast_range = 0;
-        assert(barcode_engine_decode_gray_with_options(engine, blank, 16, 16, 16, &no_contrast_opts,
-                                                       &results) == BARCODE_STATUS_NOT_FOUND);
-        assert(results != NULL);
-        assert(barcode_engine_get_result_count(results) == 0);
+        st = barcode_engine_decode_gray_with_options(engine, blank, 16, 16, 16, &no_contrast_opts,
+                                                     &results);
+        REQUIRE(st == BARCODE_STATUS_NOT_FOUND);
+        REQUIRE(results != NULL);
+        REQUIRE(barcode_engine_get_result_count(results) == 0);
         barcode_engine_free_results(results);
+        results = NULL;
     }
 
     /* Code 39 "*A1*" options coverage */
@@ -84,41 +96,47 @@ int main(void) {
         render_code39_a1(img, w, h, 1, 0);
 
         /* Default options */
-        assert(barcode_engine_decode_gray_with_options(engine, img, w, h, w, &opts, &results) ==
-               BARCODE_STATUS_OK);
-        assert(barcode_engine_get_result_count(results) == 1);
+        st = barcode_engine_decode_gray_with_options(engine, img, w, h, w, &opts, &results);
+        REQUIRE(st == BARCODE_STATUS_OK);
+        REQUIRE(barcode_engine_get_result_count(results) == 1);
         barcode_result_t res;
-        assert(barcode_engine_get_result(results, 0, &res) == BARCODE_STATUS_OK);
-        assert(res.format == BARCODE_FORMAT_CODE_39);
-        assert(strcmp(res.text, "A1") == 0);
+        st = barcode_engine_get_result(results, 0, &res);
+        REQUIRE(st == BARCODE_STATUS_OK);
+        REQUIRE(res.format == BARCODE_FORMAT_CODE_39);
+        REQUIRE(strcmp(res.text, "A1") == 0);
         barcode_engine_free_results(results);
+        results = NULL;
 
         /* max_results = 1 */
         barcode_decode_options_t max1_opts = opts;
         max1_opts.max_results = 1;
-        assert(barcode_engine_decode_gray_with_options(engine, img, w, h, w, &max1_opts,
-                                                       &results) == BARCODE_STATUS_OK);
-        assert(barcode_engine_get_result_count(results) == 1);
+        st = barcode_engine_decode_gray_with_options(engine, img, w, h, w, &max1_opts, &results);
+        REQUIRE(st == BARCODE_STATUS_OK);
+        REQUIRE(barcode_engine_get_result_count(results) == 1);
         barcode_engine_free_results(results);
+        results = NULL;
 
         /* enable_adaptive = 0 (fast mode) still decodes clean Code 39 */
         barcode_decode_options_t fast_opts = opts;
         fast_opts.enable_adaptive = 0;
-        assert(barcode_engine_decode_gray_with_options(engine, img, w, h, w, &fast_opts,
-                                                       &results) == BARCODE_STATUS_OK);
-        assert(barcode_engine_get_result_count(results) == 1);
-        assert(barcode_engine_get_result(results, 0, &res) == BARCODE_STATUS_OK);
-        assert(strcmp(res.text, "A1") == 0);
+        st = barcode_engine_decode_gray_with_options(engine, img, w, h, w, &fast_opts, &results);
+        REQUIRE(st == BARCODE_STATUS_OK);
+        REQUIRE(barcode_engine_get_result_count(results) == 1);
+        st = barcode_engine_get_result(results, 0, &res);
+        REQUIRE(st == BARCODE_STATUS_OK);
+        REQUIRE(strcmp(res.text, "A1") == 0);
         barcode_engine_free_results(results);
+        results = NULL;
 
         /* Partial struct_size (backward-compatible older caller) applies defaults */
         barcode_decode_options_t partial_opts;
         memset(&partial_opts, 0, sizeof(partial_opts));
         partial_opts.struct_size = (uint32_t)sizeof(uint32_t);
-        assert(barcode_engine_decode_gray_with_options(engine, img, w, h, w, &partial_opts,
-                                                       &results) == BARCODE_STATUS_OK);
-        assert(barcode_engine_get_result_count(results) == 1);
+        st = barcode_engine_decode_gray_with_options(engine, img, w, h, w, &partial_opts, &results);
+        REQUIRE(st == BARCODE_STATUS_OK);
+        REQUIRE(barcode_engine_get_result_count(results) == 1);
         barcode_engine_free_results(results);
+        results = NULL;
 
         /* RGBA8888 decode_image_with_options */
         uint8_t rgba[96 * 16 * 4];
@@ -128,14 +146,16 @@ int main(void) {
             rgba[i * 4 + 2] = img[i];
             rgba[i * 4 + 3] = 255;
         }
-        barcode_status_t img_status = barcode_engine_decode_image_with_options(
+        st = barcode_engine_decode_image_with_options(
             engine, rgba, w, h, w * 4, BARCODE_PIXEL_FORMAT_RGBA8888, &opts, &results);
-        assert(img_status == BARCODE_STATUS_OK);
-        assert(barcode_engine_get_result_count(results) == 1);
-        assert(barcode_engine_get_result(results, 0, &res) == BARCODE_STATUS_OK);
-        assert(res.format == BARCODE_FORMAT_CODE_39);
-        assert(strcmp(res.text, "A1") == 0);
+        REQUIRE(st == BARCODE_STATUS_OK);
+        REQUIRE(barcode_engine_get_result_count(results) == 1);
+        st = barcode_engine_get_result(results, 0, &res);
+        REQUIRE(st == BARCODE_STATUS_OK);
+        REQUIRE(res.format == BARCODE_FORMAT_CODE_39);
+        REQUIRE(strcmp(res.text, "A1") == 0);
         barcode_engine_free_results(results);
+        results = NULL;
 
         /* Inverted Code 39: enable_inverted = 0 vs enable_inverted = 1 */
         uint8_t inv_img[96 * 16];
@@ -143,37 +163,41 @@ int main(void) {
 
         barcode_decode_options_t no_inv_opts = opts;
         no_inv_opts.enable_inverted = 0;
-        assert(barcode_engine_decode_gray_with_options(engine, inv_img, w, h, w, &no_inv_opts,
-                                                       &results) == BARCODE_STATUS_NOT_FOUND);
-        assert(barcode_engine_get_result_count(results) == 0);
+        st = barcode_engine_decode_gray_with_options(engine, inv_img, w, h, w, &no_inv_opts,
+                                                     &results);
+        REQUIRE(st == BARCODE_STATUS_NOT_FOUND);
+        REQUIRE(barcode_engine_get_result_count(results) == 0);
         barcode_engine_free_results(results);
+        results = NULL;
 
         barcode_decode_options_t inv_opts = opts;
         inv_opts.enable_inverted = 1;
-        assert(barcode_engine_decode_gray_with_options(engine, inv_img, w, h, w, &inv_opts,
-                                                       &results) == BARCODE_STATUS_OK);
-        assert(barcode_engine_get_result_count(results) == 1);
-        assert(barcode_engine_get_result(results, 0, &res) == BARCODE_STATUS_OK);
-        assert(res.format == BARCODE_FORMAT_CODE_39);
-        assert(strcmp(res.text, "A1") == 0);
+        st = barcode_engine_decode_gray_with_options(engine, inv_img, w, h, w, &inv_opts, &results);
+        REQUIRE(st == BARCODE_STATUS_OK);
+        REQUIRE(barcode_engine_get_result_count(results) == 1);
+        st = barcode_engine_get_result(results, 0, &res);
+        REQUIRE(st == BARCODE_STATUS_OK);
+        REQUIRE(res.format == BARCODE_FORMAT_CODE_39);
+        REQUIRE(strcmp(res.text, "A1") == 0);
         barcode_engine_free_results(results);
+        results = NULL;
     }
 
     /* Invalid options checks */
     barcode_decode_options_t bad_opts = opts;
     bad_opts.struct_size = 0;
-    assert(barcode_engine_decode_gray_with_options(engine, blank, 16, 16, 16, &bad_opts,
-                                                   &results) == BARCODE_STATUS_INVALID_ARGUMENT);
+    st = barcode_engine_decode_gray_with_options(engine, blank, 16, 16, 16, &bad_opts, &results);
+    REQUIRE(st == BARCODE_STATUS_INVALID_ARGUMENT);
     bad_opts = opts;
     bad_opts.max_results = -1;
-    assert(barcode_engine_decode_gray_with_options(engine, blank, 16, 16, 16, &bad_opts,
-                                                   &results) == BARCODE_STATUS_INVALID_ARGUMENT);
+    st = barcode_engine_decode_gray_with_options(engine, blank, 16, 16, 16, &bad_opts, &results);
+    REQUIRE(st == BARCODE_STATUS_INVALID_ARGUMENT);
     bad_opts = opts;
     bad_opts.orientation_hint = 45;
-    assert(barcode_engine_decode_gray_with_options(engine, blank, 16, 16, 16, &bad_opts,
-                                                   &results) == BARCODE_STATUS_INVALID_ARGUMENT);
+    st = barcode_engine_decode_gray_with_options(engine, blank, 16, 16, 16, &bad_opts, &results);
+    REQUIRE(st == BARCODE_STATUS_INVALID_ARGUMENT);
 
-    assert(barcode_engine_get_supported_formats(NULL, 0) >= 1);
+    REQUIRE(barcode_engine_get_supported_formats(NULL, 0) >= 1);
     barcode_engine_destroy(engine);
     return 0;
 }
