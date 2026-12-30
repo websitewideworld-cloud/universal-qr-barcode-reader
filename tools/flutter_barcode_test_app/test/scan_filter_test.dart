@@ -62,4 +62,21 @@ void main() {
     final filtered = filterByFormats(results, {82});
     expect(filtered.map((r) => r.text).toList(), equals(['qr']));
   });
+
+  test('ScanConfig presets map to expected native BarcodeDecodeOptions', () {
+    final fast = ScanConfig.cameraFast.toNativeOptions(orientationHintOverride: 90);
+    expect(fast.maxResults, equals(1));
+    expect(fast.enableAdaptive, isFalse);
+    expect(fast.enableInverted, isTrue);
+    expect(fast.enableDownscale, isTrue);
+    expect(fast.minContrastRange, equals(10));
+    expect(fast.orientationHint, equals(90));
+
+    final robust = ScanConfig.galleryRobust.toNativeOptions();
+    expect(robust.maxResults, equals(0));
+    expect(robust.enableAdaptive, isTrue);
+    expect(robust.enableInverted, isTrue);
+    expect(robust.enableDownscale, isTrue);
+    expect(robust.orientationHint, equals(0));
+  });
 }

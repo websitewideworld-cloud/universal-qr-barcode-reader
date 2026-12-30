@@ -22,16 +22,20 @@ class PixelBufferPayload {
 
 /// Extracts a centered square grayscale ROI from a live camera frame.
 /// Supports YUV420/NV21 (Y plane luminance directly) and BGRA8888.
-PixelBufferPayload? cameraImageToGraySquare(CameraImage image) {
+PixelBufferPayload? cameraImageToGraySquare(
+  CameraImage image, {
+  double roiFraction = 0.78,
+}) {
   if (image.planes.isEmpty || image.width <= 0 || image.height <= 0) {
     return null;
   }
 
+  final clampedFraction = roiFraction.clamp(0.2, 1.0);
   final plane = image.planes[0];
   final srcW = image.width;
   final srcH = image.height;
   final side = math.min(srcW, srcH);
-  final cropSide = (side * 0.78).round().clamp(64, side);
+  final cropSide = (side * clampedFraction).round().clamp(64, side);
   final startX = (srcW - cropSide) ~/ 2;
   final startY = (srcH - cropSide) ~/ 2;
 

@@ -1,5 +1,80 @@
 import '../ffi/barcode_ffi.dart';
 
+/// Scanning speed vs thoroughness preset for live camera and gallery modes.
+enum ScanMode {
+  fast,
+  balanced,
+  robust,
+}
+
+/// Configurable, backward-compatible scanning options for camera and gallery.
+class ScanConfig {
+  const ScanConfig({
+    this.mode = ScanMode.balanced,
+    this.roiFraction = 0.78,
+    this.maxResults = 1,
+    this.minBarcodeSizePx = 24,
+    this.requiredStableFrames = 2,
+    this.stabilityWindow = const Duration(milliseconds: 1500),
+    this.duplicateCooldown = const Duration(seconds: 3),
+    this.enableInverted = true,
+    this.enableDownscale = true,
+    this.enableAdaptive = true,
+    this.minContrastRange = 10,
+    this.orientationHint = 0,
+    this.allowedFormats,
+  });
+
+  final ScanMode mode;
+  final double roiFraction;
+  final int maxResults;
+  final int minBarcodeSizePx;
+  final int requiredStableFrames;
+  final Duration stabilityWindow;
+  final Duration duplicateCooldown;
+  final bool enableInverted;
+  final bool enableDownscale;
+  final bool enableAdaptive;
+  final int minContrastRange;
+  final int orientationHint;
+  final Set<int>? allowedFormats;
+
+  /// Fast preset optimized for low-latency live camera scanning.
+  static const ScanConfig cameraFast = ScanConfig(
+    mode: ScanMode.fast,
+    maxResults: 1,
+    enableAdaptive: false,
+    enableInverted: true,
+    enableDownscale: true,
+    minContrastRange: 10,
+  );
+
+  /// Thorough preset for full-image gallery scanning.
+  static const ScanConfig galleryRobust = ScanConfig(
+    mode: ScanMode.robust,
+    roiFraction: 1.0,
+    maxResults: 0,
+    minBarcodeSizePx: 0,
+    requiredStableFrames: 1,
+    enableAdaptive: true,
+    enableInverted: true,
+    enableDownscale: true,
+    minContrastRange: 10,
+  );
+
+  BarcodeDecodeOptions toNativeOptions({int? orientationHintOverride}) {
+    final effAdaptive = mode == ScanMode.fast ? false : enableAdaptive;
+    return BarcodeDecodeOptions(
+      maxResults: maxResults,
+      enableInverted: enableInverted,
+      enableDownscale: enableDownscale,
+      enableAdaptive: effAdaptive,
+      minContrastRange: minContrastRange,
+      orientationHint: orientationHintOverride ?? orientationHint,
+    );
+  }
+}
+
 /// Filters camera detections by minimum bounding-box side length.
 /// Results without populated bounds (0x0) are preserved so valid detections
 /// from decoders that omit bounding boxes are not dropped.

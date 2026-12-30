@@ -140,6 +140,45 @@ final class BarcodeResultNative extends Struct {
   external Pointer<Utf8> decoderId;
 }
 
+/// ABI-compatible mirror of `barcode_decode_options_t` (32 bytes).
+final class BarcodeDecodeOptionsNative extends Struct {
+  @Uint32()
+  external int structSize;
+  @Int32()
+  external int maxResults;
+  @Int32()
+  external int enableInverted;
+  @Int32()
+  external int enableDownscale;
+  @Int32()
+  external int enableAdaptive;
+  @Int32()
+  external int minContrastRange;
+  @Int32()
+  external int orientationHint;
+  @Int32()
+  external int flags;
+}
+
+/// Dart-side decode options passed to native `_with_options` entry points.
+class BarcodeDecodeOptions {
+  const BarcodeDecodeOptions({
+    this.maxResults = 0,
+    this.enableInverted = true,
+    this.enableDownscale = true,
+    this.enableAdaptive = true,
+    this.minContrastRange = 10,
+    this.orientationHint = 0,
+  });
+
+  final int maxResults;
+  final bool enableInverted;
+  final bool enableDownscale;
+  final bool enableAdaptive;
+  final int minContrastRange;
+  final int orientationHint;
+}
+
 class DecodedBarcode {
   DecodedBarcode({
     required this.format,
@@ -178,6 +217,23 @@ class BarcodeEngineFfi {
             Pointer<Pointer<Void>>),
         int Function(Pointer<Void>, Pointer<Uint8>, int, int, int, int,
             Pointer<Pointer<Void>>)>('barcode_engine_decode_image');
+    try {
+      _decodeGrayWithOptions = _lib.lookupFunction<
+          Int32 Function(Pointer<Void>, Pointer<Uint8>, Int32, Int32, Int32,
+              Pointer<BarcodeDecodeOptionsNative>, Pointer<Pointer<Void>>),
+          int Function(Pointer<Void>, Pointer<Uint8>, int, int, int,
+              Pointer<BarcodeDecodeOptionsNative>,
+              Pointer<Pointer<Void>>)>('barcode_engine_decode_gray_with_options');
+      _decodeImageWithOptions = _lib.lookupFunction<
+          Int32 Function(Pointer<Void>, Pointer<Uint8>, Int32, Int32, Int32, Int32,
+              Pointer<BarcodeDecodeOptionsNative>, Pointer<Pointer<Void>>),
+          int Function(Pointer<Void>, Pointer<Uint8>, int, int, int, int,
+              Pointer<BarcodeDecodeOptionsNative>,
+              Pointer<Pointer<Void>>)>('barcode_engine_decode_image_with_options');
+    } on ArgumentError {
+      _decodeGrayWithOptions = null;
+      _decodeImageWithOptions = null;
+    }
     _getResultCount = _lib.lookupFunction<Size Function(Pointer<Void>), int Function(Pointer<Void>)>(
         'barcode_engine_get_result_count');
     _getResult = _lib.lookupFunction<
@@ -228,6 +284,12 @@ class BarcodeEngineFfi {
   late final int Function(
           Pointer<Void>, Pointer<Uint8>, int, int, int, int, Pointer<Pointer<Void>>)
       _decodeImage;
+  late final int Function(Pointer<Void>, Pointer<Uint8>, int, int, int,
+      Pointer<BarcodeDecodeOptionsNative>, Pointer<Pointer<Void>>)?
+      _decodeGrayWithOptions;
+  late final int Function(Pointer<Void>, Pointer<Uint8>, int, int, int, int,
+      Pointer<BarcodeDecodeOptionsNative>, Pointer<Pointer<Void>>)?
+      _decodeImageWithOptions;
   late final int Function(Pointer<Void>) _getResultCount;
   late final int Function(Pointer<Void>, int, Pointer<BarcodeResultNative>) _getResult;
   late final void Function(Pointer<Void>) _freeResults;
@@ -267,14 +329,42 @@ class BarcodeEngineFfi {
     return results;
   }
 
-  List<DecodedBarcode> decodeGray(Uint8List grayPixels, int width, int height, int stride) {
+  Pointer<BarcodeDecodeOptionsNative>? _allocOptions(BarcodeDecodeOptions? options) {
+    if (options == null) return null;
+    final ptr = calloc<BarcodeDecodeOptionsNative>();
+    ptr.ref.structSize = sizeOf<BarcodeDecodeOptionsNative>();
+    ptr.ref.maxResults = options.maxResults;
+    ptr.ref.enableInverted = options.enableInverted ? 1 : 0;
+    ptr.ref.enableDownscale = options.enableDownscale ? 1 : 0;
+    ptr.ref.enableAdaptive = options.enableAdaptive ? 1 : 0;
+    ptr.ref.minContrastRange = options.minContrastRange;
+    ptr.ref.orientationHint = options.orientationHint;
+    ptr.ref.flags = 0;
+    return ptr;
+  }
+
+  List<DecodedBarcode> decodeGray(
+    Uint8List grayPixels,
+    int width,
+    int height,
+    int stride, {
+    BarcodeDecodeOptions? options,
+  }) {
     final pxPtr = calloc<Uint8>(grayPixels.length);
     final outListPtr = calloc<Pointer<Void>>();
+    final optPtr = (_decodeGrayWithOptions != null) ? _allocOptions(options) : null;
     try {
       pxPtr.asTypedList(grayPixels.length).setAll(0, grayPixels);
-      final status = _decodeGray(_engine, pxPtr, width, height, stride, outListPtr);
+      final int status;
+      if (optPtr != null && _decodeGrayWithOptions != null) {
+        status =
+            _decodeGrayWithOptions(_engine, pxPtr, width, height, stride, optPtr, outListPtr);
+      } else {
+        status = _decodeGray(_engine, pxPtr, width, height, stride, outListPtr);
+      }
       return _extractResults(status, outListPtr.value);
     } finally {
+      if (optPtr != null) calloc.free(optPtr);
       calloc.free(pxPtr);
       calloc.free(outListPtr);
     }
@@ -285,16 +375,24 @@ class BarcodeEngineFfi {
     int width,
     int height,
     int stride,
-    int pixelFormat,
-  ) {
+    int pixelFormat, {
+    BarcodeDecodeOptions? options,
+  }) {
     final pxPtr = calloc<Uint8>(pixels.length);
     final outListPtr = calloc<Pointer<Void>>();
+    final optPtr = (_decodeImageWithOptions != null) ? _allocOptions(options) : null;
     try {
       pxPtr.asTypedList(pixels.length).setAll(0, pixels);
-      final status =
-          _decodeImage(_engine, pxPtr, width, height, stride, pixelFormat, outListPtr);
+      final int status;
+      if (optPtr != null && _decodeImageWithOptions != null) {
+        status = _decodeImageWithOptions(
+            _engine, pxPtr, width, height, stride, pixelFormat, optPtr, outListPtr);
+      } else {
+        status = _decodeImage(_engine, pxPtr, width, height, stride, pixelFormat, outListPtr);
+      }
       return _extractResults(status, outListPtr.value);
     } finally {
+      if (optPtr != null) calloc.free(optPtr);
       calloc.free(pxPtr);
       calloc.free(outListPtr);
     }

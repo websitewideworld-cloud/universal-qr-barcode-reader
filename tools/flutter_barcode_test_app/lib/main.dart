@@ -55,7 +55,6 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   String? _statusNote;
 
   static const Duration _frameThrottle = Duration(milliseconds: 220);
-  static const int _minCameraBarcodePx = 24;
 
   @override
   void initState() {
@@ -139,15 +138,25 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
     }
     _lastDecodeAt = now;
 
-    final payload = cameraImageToGraySquare(image);
+    final payload = cameraImageToGraySquare(
+      image,
+      roiFraction: ScanConfig.cameraFast.roiFraction,
+    );
     if (payload == null) return;
 
     _isDecodingFrame = true;
     final epoch = _sessionEpoch;
-    _worker!.decode(payload).then((results) {
+    final sensorOrientation = _cameraController?.description.sensorOrientation ?? 0;
+    final opts = ScanConfig.cameraFast.toNativeOptions(
+      orientationHintOverride: sensorOrientation,
+    );
+    _worker!.decode(payload, options: opts).then((results) {
       // Drop stale results if camera was paused/stopped or gallery scan started.
       if (!mounted || epoch != _sessionEpoch || _isGalleryBusy || results.isEmpty) return;
-      final filtered = filterByMinSize(results, minSizePx: _minCameraBarcodePx);
+      final filtered = filterByMinSize(
+        results,
+        minSizePx: ScanConfig.cameraFast.minBarcodeSizePx,
+      );
       if (filtered.isEmpty) return;
       if (!_stabilityGate.accept(filtered)) return;
       setState(() {
@@ -187,7 +196,10 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
         return;
       }
 
-      final results = await _worker!.decode(payload);
+      final results = await _worker!.decode(
+        payload,
+        options: ScanConfig.galleryRobust.toNativeOptions(),
+      );
       if (!mounted) return;
       if (results.isEmpty) {
         setState(() => _statusNote = 'No barcode found in selected image.');

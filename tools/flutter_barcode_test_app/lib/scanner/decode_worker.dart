@@ -11,6 +11,7 @@ class _DecodeRequest {
     required this.height,
     required this.stride,
     required this.pixelFormat,
+    this.options,
   });
 
   final int id;
@@ -19,6 +20,7 @@ class _DecodeRequest {
   final int height;
   final int stride;
   final int pixelFormat;
+  final BarcodeDecodeOptions? options;
 }
 
 class _DecodeResponse {
@@ -70,7 +72,10 @@ class DecodeWorker {
     }
   }
 
-  Future<List<DecodedBarcode>> decode(PixelBufferPayload payload) {
+  Future<List<DecodedBarcode>> decode(
+    PixelBufferPayload payload, {
+    BarcodeDecodeOptions? options,
+  }) {
     if (_disposed) {
       return Future.value(const []);
     }
@@ -84,6 +89,7 @@ class DecodeWorker {
       height: payload.height,
       stride: payload.stride,
       pixelFormat: payload.pixelFormat,
+      options: options,
     ));
     return completer.future;
   }
@@ -138,7 +144,13 @@ void _workerEntry(SendPort initSendPort) {
         final data = message.bytes.materialize().asUint8List();
         final List<DecodedBarcode> results;
         if (message.pixelFormat == kBarcodePixelFormatGray8) {
-          results = engine!.decodeGray(data, message.width, message.height, message.stride);
+          results = engine!.decodeGray(
+            data,
+            message.width,
+            message.height,
+            message.stride,
+            options: message.options,
+          );
         } else {
           results = engine!.decodeImage(
             data,
@@ -146,6 +158,7 @@ void _workerEntry(SendPort initSendPort) {
             message.height,
             message.stride,
             message.pixelFormat,
+            options: message.options,
           );
         }
         replyPort!.send(_DecodeResponse(id: message.id, results: results));
