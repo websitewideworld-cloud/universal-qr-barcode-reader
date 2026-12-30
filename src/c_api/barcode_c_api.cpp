@@ -446,12 +446,12 @@ static barcode_status_t decode_gray_view(barcode_engine_t *engine,
     //   3. Downscaled 2x/3x/4x global Otsu (+ inverted) for high-resolution frames (if enabled)
     //   4. Local adaptive threshold (+ inverted) fallback (if enabled)
     if (work_view.width >= 11 && work_view.height >= 8) {
-        const barcode::twod::BitMatrix otsu = barcode::twod::binarize_otsu(work_view, false);
+        barcode::twod::BitMatrix otsu = barcode::twod::binarize_otsu(work_view, false);
         bool found_2d = run_2d_on_matrix(otsu, 0, list, max_results);
 
         if (!found_2d && enable_inverted && !reached_max(list, max_results)) {
-            const barcode::twod::BitMatrix inv_otsu = barcode::twod::binarize_otsu(work_view, true);
-            found_2d = run_2d_on_matrix(inv_otsu, 0, list, max_results);
+            otsu.invert_all();
+            found_2d = run_2d_on_matrix(otsu, 0, list, max_results);
         }
 
         if (!found_2d && enable_downscale && !reached_max(list, max_results)) {
@@ -471,16 +471,14 @@ static barcode_status_t decode_gray_view(barcode_engine_t *engine,
                     if (!ds.is_valid() || ds.width < 21 || ds.height < 21) {
                         continue;
                     }
-                    const barcode::twod::BitMatrix ds_otsu =
-                        barcode::twod::binarize_otsu(ds, false);
+                    barcode::twod::BitMatrix ds_otsu = barcode::twod::binarize_otsu(ds, false);
                     if (run_2d_on_matrix(ds_otsu, 0, list, max_results, factor)) {
                         found_2d = true;
                         break;
                     }
                     if (enable_inverted) {
-                        const barcode::twod::BitMatrix ds_inv =
-                            barcode::twod::binarize_otsu(ds, true);
-                        if (run_2d_on_matrix(ds_inv, 0, list, max_results, factor)) {
+                        ds_otsu.invert_all();
+                        if (run_2d_on_matrix(ds_otsu, 0, list, max_results, factor)) {
                             found_2d = true;
                             break;
                         }
@@ -490,13 +488,11 @@ static barcode_status_t decode_gray_view(barcode_engine_t *engine,
         }
 
         if (!found_2d && enable_adaptive && !reached_max(list, max_results)) {
-            const barcode::twod::BitMatrix adapt =
-                barcode::twod::binarize_adaptive(work_view, false);
+            barcode::twod::BitMatrix adapt = barcode::twod::binarize_adaptive(work_view, false);
             found_2d = run_2d_on_matrix(adapt, 0, list, max_results);
             if (!found_2d && enable_inverted && !reached_max(list, max_results)) {
-                const barcode::twod::BitMatrix inv_adapt =
-                    barcode::twod::binarize_adaptive(work_view, true);
-                run_2d_on_matrix(inv_adapt, 0, list, max_results);
+                adapt.invert_all();
+                run_2d_on_matrix(adapt, 0, list, max_results);
             }
         }
     }
