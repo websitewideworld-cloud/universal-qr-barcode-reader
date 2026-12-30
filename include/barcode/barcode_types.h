@@ -167,6 +167,22 @@ typedef struct barcode_macro_pdf417_info {
     int32_t checksum;      /* -1 if not present */
 } barcode_macro_pdf417_info_t;
 
+/**
+ * @brief ABI-compatible decode options. Always initialize with
+ *        barcode_decode_options_init() before overriding fields.
+ */
+typedef struct barcode_decode_options {
+    uint32_t struct_size;     /* Must be set to sizeof(barcode_decode_options_t) */
+    int32_t max_results;      /* 0 = unlimited; >0 = stop early once reached */
+    int32_t enable_inverted;  /* Non-zero to scan inverted reflectance (default 1) */
+    int32_t enable_downscale; /* Non-zero to try 2x/3x/4x downscale for large frames (default 1) */
+    int32_t enable_adaptive;  /* Non-zero to run adaptive threshold fallback (default 1) */
+    int32_t min_contrast_range; /* Early-reject frames with (max - min) <= value (default 10; 0
+                                   disables) */
+    int32_t orientation_hint;   /* 0 = auto; 90/180/270 = prioritize that rotation */
+    int32_t flags;              /* Reserved for future use; must be 0 */
+} barcode_decode_options_t;
+
 #ifdef __cplusplus
 }
 #endif

@@ -79,19 +79,12 @@ BitMatrix binarize_adaptive(const GrayImageView &view, bool invert, int32_t bloc
     }
     const int32_t half = block_size / 2;
 
-    // 1-padded integral image of size (h + 1) x (w + 1)
+    // 1-padded integral image of size (h + 1) x (w + 1).
+    // Use uint32_t when the maximum possible sum fits safely (saves 50% RAM & bandwidth).
     const size_t iw = static_cast<size_t>(w) + 1u;
-    std::vector<uint64_t> integral((static_cast<size_t>(h) + 1u) * iw, 0u);
-    for (int32_t y = 0; y < h; ++y) {
-        const uint8_t *src = view.row(y);
-        uint64_t row_sum = 0;
-        uint64_t *cur = integral.data() + static_cast<size_t>(y + 1) * iw;
-        const uint64_t *prev = integral.data() + static_cast<size_t>(y) * iw;
-        for (int32_t x = 0; x < w; ++x) {
-            row_sum += src[x];
-            cur[x + 1] = prev[x + 1] + row_sum;
-        }
-    }
+    const size_t integral_elems = (static_cast<size_t>(h) + 1u) * iw;
+    const bool fits_u32 =
+        static_cast<uint64_t>(w) * static_cast<uint64_t>(h) * 255ull <= 0xFFFFFFFFull;
 
     // Global min/max to avoid turning flat uniform regions into speckle noise
     uint8_t gmin = 255;
@@ -110,28 +103,80 @@ BitMatrix binarize_adaptive(const GrayImageView &view, bool invert, int32_t bloc
     }
 
     BitMatrix out(w, h);
-    for (int32_t y = 0; y < h; ++y) {
-        const int32_t y0 = std::max<int32_t>(0, y - half);
-        const int32_t y1 = std::min<int32_t>(h, y + half + 1);
-        const uint64_t *r0 = integral.data() + static_cast<size_t>(y0) * iw;
-        const uint64_t *r1 = integral.data() + static_cast<size_t>(y1) * iw;
-        const uint8_t *src = view.row(y);
-        for (int32_t x = 0; x < w; ++x) {
-            const int32_t x0 = std::max<int32_t>(0, x - half);
-            const int32_t x1 = std::min<int32_t>(w, x + half + 1);
-            const uint64_t sum = r1[x1] - r0[x1] - r1[x0] + r0[x0];
-            const uint64_t count = static_cast<uint64_t>(x1 - x0) * static_cast<uint64_t>(y1 - y0);
-            const int32_t mean = static_cast<int32_t>(sum / count);
-            int32_t thresh = mean - bias;
-            // For near-uniform white/black blocks keep decision consistent with global midpoint
-            if (invert) {
-                thresh = mean + bias;
-                if (src[x] > thresh && src[x] > global_mid - 40) {
-                    out.set(x, y, true);
+    if (fits_u32) {
+        thread_local std::vector<uint32_t> integral32;
+        integral32.assign(integral_elems, 0u);
+        for (int32_t y = 0; y < h; ++y) {
+            const uint8_t *src = view.row(y);
+            uint32_t row_sum = 0;
+            uint32_t *cur = integral32.data() + static_cast<size_t>(y + 1) * iw;
+            const uint32_t *prev = integral32.data() + static_cast<size_t>(y) * iw;
+            for (int32_t x = 0; x < w; ++x) {
+                row_sum += src[x];
+                cur[x + 1] = prev[x + 1] + row_sum;
+            }
+        }
+        for (int32_t y = 0; y < h; ++y) {
+            const int32_t y0 = std::max<int32_t>(0, y - half);
+            const int32_t y1 = std::min<int32_t>(h, y + half + 1);
+            const uint32_t *r0 = integral32.data() + static_cast<size_t>(y0) * iw;
+            const uint32_t *r1 = integral32.data() + static_cast<size_t>(y1) * iw;
+            const uint8_t *src = view.row(y);
+            for (int32_t x = 0; x < w; ++x) {
+                const int32_t x0 = std::max<int32_t>(0, x - half);
+                const int32_t x1 = std::min<int32_t>(w, x + half + 1);
+                const uint32_t sum = r1[x1] - r0[x1] - r1[x0] + r0[x0];
+                const uint32_t count =
+                    static_cast<uint32_t>(x1 - x0) * static_cast<uint32_t>(y1 - y0);
+                const int32_t mean = static_cast<int32_t>(sum / count);
+                if (invert) {
+                    const int32_t thresh = mean + bias;
+                    if (src[x] > thresh && src[x] > global_mid - 40) {
+                        out.set(x, y, true);
+                    }
+                } else {
+                    const int32_t thresh = mean - bias;
+                    if (src[x] < thresh && src[x] < global_mid + 40) {
+                        out.set(x, y, true);
+                    }
                 }
-            } else {
-                if (src[x] < thresh && src[x] < global_mid + 40) {
-                    out.set(x, y, true);
+            }
+        }
+    } else {
+        std::vector<uint64_t> integral(integral_elems, 0u);
+        for (int32_t y = 0; y < h; ++y) {
+            const uint8_t *src = view.row(y);
+            uint64_t row_sum = 0;
+            uint64_t *cur = integral.data() + static_cast<size_t>(y + 1) * iw;
+            const uint64_t *prev = integral.data() + static_cast<size_t>(y) * iw;
+            for (int32_t x = 0; x < w; ++x) {
+                row_sum += src[x];
+                cur[x + 1] = prev[x + 1] + row_sum;
+            }
+        }
+        for (int32_t y = 0; y < h; ++y) {
+            const int32_t y0 = std::max<int32_t>(0, y - half);
+            const int32_t y1 = std::min<int32_t>(h, y + half + 1);
+            const uint64_t *r0 = integral.data() + static_cast<size_t>(y0) * iw;
+            const uint64_t *r1 = integral.data() + static_cast<size_t>(y1) * iw;
+            const uint8_t *src = view.row(y);
+            for (int32_t x = 0; x < w; ++x) {
+                const int32_t x0 = std::max<int32_t>(0, x - half);
+                const int32_t x1 = std::min<int32_t>(w, x + half + 1);
+                const uint64_t sum = r1[x1] - r0[x1] - r1[x0] + r0[x0];
+                const uint64_t count =
+                    static_cast<uint64_t>(x1 - x0) * static_cast<uint64_t>(y1 - y0);
+                const int32_t mean = static_cast<int32_t>(sum / count);
+                if (invert) {
+                    const int32_t thresh = mean + bias;
+                    if (src[x] > thresh && src[x] > global_mid - 40) {
+                        out.set(x, y, true);
+                    }
+                } else {
+                    const int32_t thresh = mean - bias;
+                    if (src[x] < thresh && src[x] < global_mid + 40) {
+                        out.set(x, y, true);
+                    }
                 }
             }
         }

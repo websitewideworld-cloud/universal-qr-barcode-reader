@@ -141,6 +141,63 @@ GrayImageView make_inverted(const GrayImageView &src, std::vector<uint8_t> &out_
     return GrayImageView{out_buf.data(), src.width, src.height, src.width};
 }
 
+bool has_sufficient_contrast(const GrayImageView &src, int32_t min_range) {
+    if (!src.is_valid()) {
+        return false;
+    }
+    if (min_range <= 0) {
+        return true;
+    }
+    uint8_t min_v = 255;
+    uint8_t max_v = 0;
+    for (int32_t y = 0; y < src.height; ++y) {
+        const uint8_t *srow = src.row(y);
+        for (int32_t x = 0; x < src.width; ++x) {
+            const uint8_t v = srow[x];
+            if (v < min_v) {
+                min_v = v;
+            }
+            if (v > max_v) {
+                max_v = v;
+            }
+            if (static_cast<int32_t>(max_v) - static_cast<int32_t>(min_v) > min_range) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+GrayImageView make_downscaled(const GrayImageView &src, int32_t factor,
+                              std::vector<uint8_t> &out_buf) {
+    if (!src.is_valid() || factor < 2 || factor > 8) {
+        return {};
+    }
+    const int32_t nw = src.width / factor;
+    const int32_t nh = src.height / factor;
+    if (nw <= 0 || nh <= 0) {
+        return {};
+    }
+    const uint32_t area = static_cast<uint32_t>(factor) * static_cast<uint32_t>(factor);
+    out_buf.resize(static_cast<size_t>(nw) * static_cast<size_t>(nh));
+    for (int32_t dy = 0; dy < nh; ++dy) {
+        uint8_t *drow = out_buf.data() + static_cast<size_t>(dy) * static_cast<size_t>(nw);
+        const int32_t sy0 = dy * factor;
+        for (int32_t dx = 0; dx < nw; ++dx) {
+            const int32_t sx0 = dx * factor;
+            uint32_t sum = 0;
+            for (int32_t ky = 0; ky < factor; ++ky) {
+                const uint8_t *srow = src.row(sy0 + ky);
+                for (int32_t kx = 0; kx < factor; ++kx) {
+                    sum += srow[sx0 + kx];
+                }
+            }
+            drow[dx] = static_cast<uint8_t>((sum + area / 2u) / area);
+        }
+    }
+    return GrayImageView{out_buf.data(), nw, nh, nw};
+}
+
 std::vector<float> estimate_skew_angles(const GrayImageView &src) {
     std::vector<float> candidates;
     if (!src.is_valid() || src.width < 16 || src.height < 16) {

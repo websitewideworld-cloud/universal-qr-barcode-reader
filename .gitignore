@@ -87,3 +87,6 @@ package-lock.json
 .kotlin/
 __pycache__/
 *.pyc
+
+# Graphify generated knowledge graphs
+graphify-out/

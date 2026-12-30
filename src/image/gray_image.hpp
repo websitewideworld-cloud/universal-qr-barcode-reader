@@ -31,6 +31,18 @@ GrayImageView make_rotated_270(const GrayImageView &src, std::vector<uint8_t> &o
 GrayImageView make_inverted(const GrayImageView &src, std::vector<uint8_t> &out_buf);
 
 /**
+ * @brief Returns true if the grayscale image has contrast range strictly greater than min_range.
+ *        Exits early as soon as sufficient contrast is observed.
+ */
+bool has_sufficient_contrast(const GrayImageView &src, int32_t min_range = 10);
+
+/**
+ * @brief Downscales a grayscale image by an integer factor (2, 3, or 4) using box averaging.
+ */
+GrayImageView make_downscaled(const GrayImageView &src, int32_t factor,
+                              std::vector<uint8_t> &out_buf);
+
+/**
  * @brief Estimates dominant small-angle bar skew in degrees (excluding 0 deg) using fast
  *        projection-gradient variance across subsampled points.
  */
