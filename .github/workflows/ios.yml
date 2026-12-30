@@ -29,12 +29,12 @@ jobs:
             -DBARCODE_BUILD_EXAMPLES=OFF
           cmake --build build-ios-device --config Release -- -sdk iphoneos CODE_SIGNING_ALLOWED=NO
 
-      - name: Build iOS Simulator static library (arm64 + x86_64)
+      - name: Build iOS Simulator static library (x86_64 for Intel runner)
         run: |
           cmake -B build-ios-sim \
             -G Xcode \
             -DCMAKE_SYSTEM_NAME=iOS \
-            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_ARCHITECTURES="x86_64" \
             -DCMAKE_OSX_SYSROOT=iphonesimulator \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
             -DBARCODE_BUILD_SHARED=OFF \
@@ -106,7 +106,7 @@ jobs:
 
       - name: Boot iPhone Simulator and run Flutter integration_test via in-process FFI
         working-directory: tools/flutter_barcode_test_app
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: |
           set -u
           ts() { date -u +"[%H:%M:%S]"; }
@@ -157,13 +157,6 @@ jobs:
 
           echo "$(ts) Booting Simulator $SIM_UDID"
           xcrun simctl boot "$SIM_UDID" || true
-          run_with_heartbeat "simctl bootstatus" 300 xcrun simctl bootstatus "$SIM_UDID" -b
+          run_with_heartbeat "simctl bootstatus" 360 xcrun simctl bootstatus "$SIM_UDID" -b
 
-          if ! run_with_heartbeat "flutter integration_test (attempt 1)" 420 flutter test integration_test/uqr_sim_test.dart -d "$SIM_UDID" --no-pub -v; then
-            echo "$(ts) Attempt 1 failed or timed out — performing single controlled Simulator restart and retry"
-            xcrun simctl shutdown "$SIM_UDID" || true
-            sleep 3
-            xcrun simctl boot "$SIM_UDID" || true
-            run_with_heartbeat "simctl bootstatus (retry)" 240 xcrun simctl bootstatus "$SIM_UDID" -b
-            run_with_heartbeat "flutter integration_test (attempt 2)" 360 flutter test integration_test/uqr_sim_test.dart -d "$SIM_UDID" --no-pub -v
-          fi
+          run_with_heartbeat "flutter integration_test" 900 flutter test integration_test/uqr_sim_test.dart -d "$SIM_UDID" --no-pub --timeout 120s -v
