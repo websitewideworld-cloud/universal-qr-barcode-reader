@@ -9,6 +9,11 @@ const int kBarcodePixelFormatRgba8888 = 2;
 const int kBarcodePixelFormatBgr888 = 3;
 const int kBarcodePixelFormatBgra8888 = 4;
 
+const int kBarcodeScanModeDefault = 0;
+const int kBarcodeScanModeFast = 1;
+const int kBarcodeScanModeBalanced = 2;
+const int kBarcodeScanModeRobust = 3;
+
 const Map<int, String> kBarcodeFormatNames = {
   0: 'Unknown',
   1: 'Code 11',
@@ -140,7 +145,7 @@ final class BarcodeResultNative extends Struct {
   external Pointer<Utf8> decoderId;
 }
 
-/// ABI-compatible mirror of `barcode_decode_options_t` (32 bytes).
+/// ABI-compatible mirror of `barcode_decode_options_t`.
 final class BarcodeDecodeOptionsNative extends Struct {
   @Uint32()
   external int structSize;
@@ -158,6 +163,12 @@ final class BarcodeDecodeOptionsNative extends Struct {
   external int orientationHint;
   @Int32()
   external int flags;
+  @Int32()
+  external int scanMode;
+  external BarcodeRect roi;
+  external Pointer<Int32> allowedFormats;
+  @Size()
+  external int allowedFormatCount;
 }
 
 /// Dart-side decode options passed to native `_with_options` entry points.
@@ -169,6 +180,8 @@ class BarcodeDecodeOptions {
     this.enableAdaptive = true,
     this.minContrastRange = 10,
     this.orientationHint = 0,
+    this.scanMode = kBarcodeScanModeDefault,
+    this.allowedFormats,
   });
 
   final int maxResults;
@@ -177,6 +190,8 @@ class BarcodeDecodeOptions {
   final bool enableAdaptive;
   final int minContrastRange;
   final int orientationHint;
+  final int scanMode;
+  final List<int>? allowedFormats;
 }
 
 class DecodedBarcode {
@@ -332,15 +347,42 @@ class BarcodeEngineFfi {
   Pointer<BarcodeDecodeOptionsNative>? _allocOptions(BarcodeDecodeOptions? options) {
     if (options == null) return null;
     final ptr = calloc<BarcodeDecodeOptionsNative>();
-    ptr.ref.structSize = sizeOf<BarcodeDecodeOptionsNative>();
-    ptr.ref.maxResults = options.maxResults;
-    ptr.ref.enableInverted = options.enableInverted ? 1 : 0;
-    ptr.ref.enableDownscale = options.enableDownscale ? 1 : 0;
-    ptr.ref.enableAdaptive = options.enableAdaptive ? 1 : 0;
-    ptr.ref.minContrastRange = options.minContrastRange;
-    ptr.ref.orientationHint = options.orientationHint;
-    ptr.ref.flags = 0;
-    return ptr;
+    Pointer<Int32> formatsPtr = nullptr;
+    int formatCount = 0;
+    try {
+      final fmts = options.allowedFormats;
+      if (fmts != null && fmts.isNotEmpty) {
+        formatsPtr = calloc<Int32>(fmts.length);
+        formatsPtr.asTypedList(fmts.length).setAll(0, fmts);
+        formatCount = fmts.length;
+      }
+      ptr.ref.structSize = sizeOf<BarcodeDecodeOptionsNative>();
+      ptr.ref.maxResults = options.maxResults;
+      ptr.ref.enableInverted = options.enableInverted ? 1 : 0;
+      ptr.ref.enableDownscale = options.enableDownscale ? 1 : 0;
+      ptr.ref.enableAdaptive = options.enableAdaptive ? 1 : 0;
+      ptr.ref.minContrastRange = options.minContrastRange;
+      ptr.ref.orientationHint = options.orientationHint;
+      ptr.ref.flags = 0;
+      ptr.ref.scanMode = options.scanMode;
+      ptr.ref.roi.x = 0;
+      ptr.ref.roi.y = 0;
+      ptr.ref.roi.width = 0;
+      ptr.ref.roi.height = 0;
+      ptr.ref.allowedFormats = formatsPtr;
+      ptr.ref.allowedFormatCount = formatCount;
+      return ptr;
+    } catch (_) {
+      if (formatsPtr != nullptr) calloc.free(formatsPtr);
+      calloc.free(ptr);
+      rethrow;
+    }
+  }
+
+  void _freeOptions(Pointer<BarcodeDecodeOptionsNative> optPtr) {
+    final formatsPtr = optPtr.ref.allowedFormats;
+    if (formatsPtr != nullptr) calloc.free(formatsPtr);
+    calloc.free(optPtr);
   }
 
   List<DecodedBarcode> decodeGray(
@@ -364,7 +406,7 @@ class BarcodeEngineFfi {
       }
       return _extractResults(status, outListPtr.value);
     } finally {
-      if (optPtr != null) calloc.free(optPtr);
+      if (optPtr != null) _freeOptions(optPtr);
       calloc.free(pxPtr);
       calloc.free(outListPtr);
     }
@@ -392,7 +434,7 @@ class BarcodeEngineFfi {
       }
       return _extractResults(status, outListPtr.value);
     } finally {
-      if (optPtr != null) calloc.free(optPtr);
+      if (optPtr != null) _freeOptions(optPtr);
       calloc.free(pxPtr);
       calloc.free(outListPtr);
     }

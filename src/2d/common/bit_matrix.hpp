@@ -23,6 +23,12 @@ class BitMatrix {
     int32_t height() const { return height_; }
     bool empty() const { return width_ <= 0 || height_ <= 0; }
 
+    void reset(int32_t width, int32_t height) {
+        width_ = width > 0 ? width : 0;
+        height_ = height > 0 ? height : 0;
+        bits_.assign(static_cast<size_t>(width_) * static_cast<size_t>(height_), 0);
+    }
+
     bool get(int32_t x, int32_t y) const {
         if (x < 0 || y < 0 || x >= width_ || y >= height_) {
             return false;

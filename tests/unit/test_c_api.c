@@ -181,6 +181,134 @@ int main(void) {
         REQUIRE(strcmp(res.text, "A1") == 0);
         barcode_engine_free_results(results);
         results = NULL;
+
+        /* scan_mode coverage: FAST, BALANCED, ROBUST, and invalid */
+        const barcode_scan_mode_t modes[] = {BARCODE_SCAN_MODE_FAST, BARCODE_SCAN_MODE_BALANCED,
+                                             BARCODE_SCAN_MODE_ROBUST};
+        for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i) {
+            barcode_decode_options_t mode_opts = opts;
+            mode_opts.scan_mode = (int32_t)modes[i];
+            st = barcode_engine_decode_gray_with_options(engine, img, w, h, w, &mode_opts,
+                                                         &results);
+            REQUIRE(st == BARCODE_STATUS_OK);
+            REQUIRE(barcode_engine_get_result_count(results) == 1);
+            st = barcode_engine_get_result(results, 0, &res);
+            REQUIRE(st == BARCODE_STATUS_OK);
+            REQUIRE(strcmp(res.text, "A1") == 0);
+            barcode_engine_free_results(results);
+            results = NULL;
+        }
+        barcode_decode_options_t bad_mode_opts = opts;
+        bad_mode_opts.scan_mode = 99;
+        st = barcode_engine_decode_gray_with_options(engine, img, w, h, w, &bad_mode_opts,
+                                                     &results);
+        REQUIRE(st == BARCODE_STATUS_INVALID_ARGUMENT);
+
+        /* allowed_formats filtering */
+        const barcode_format_t only_c39[] = {BARCODE_FORMAT_CODE_39};
+        barcode_decode_options_t fmt_opts = opts;
+        fmt_opts.allowed_formats = only_c39;
+        fmt_opts.allowed_format_count = 1;
+        st = barcode_engine_decode_gray_with_options(engine, img, w, h, w, &fmt_opts, &results);
+        REQUIRE(st == BARCODE_STATUS_OK);
+        REQUIRE(barcode_engine_get_result_count(results) == 1);
+        st = barcode_engine_get_result(results, 0, &res);
+        REQUIRE(st == BARCODE_STATUS_OK);
+        REQUIRE(res.format == BARCODE_FORMAT_CODE_39);
+        REQUIRE(strcmp(res.text, "A1") == 0);
+        barcode_engine_free_results(results);
+        results = NULL;
+
+        const barcode_format_t only_qr[] = {BARCODE_FORMAT_QR_CODE};
+        fmt_opts = opts;
+        fmt_opts.allowed_formats = only_qr;
+        fmt_opts.allowed_format_count = 1;
+        st = barcode_engine_decode_gray_with_options(engine, img, w, h, w, &fmt_opts, &results);
+        REQUIRE(st == BARCODE_STATUS_NOT_FOUND);
+        REQUIRE(barcode_engine_get_result_count(results) == 0);
+        barcode_engine_free_results(results);
+        results = NULL;
+
+        fmt_opts = opts;
+        fmt_opts.allowed_formats = NULL;
+        fmt_opts.allowed_format_count = 1;
+        st = barcode_engine_decode_gray_with_options(engine, img, w, h, w, &fmt_opts, &results);
+        REQUIRE(st == BARCODE_STATUS_INVALID_ARGUMENT);
+
+        /* Legacy 32-byte ABI struct_size backward compatibility */
+        barcode_decode_options_t legacy_opts;
+        memset(&legacy_opts, 0, sizeof(legacy_opts));
+        legacy_opts.struct_size = 32;
+        legacy_opts.enable_inverted = 1;
+        legacy_opts.enable_downscale = 1;
+        legacy_opts.enable_adaptive = 1;
+        legacy_opts.min_contrast_range = 10;
+        st = barcode_engine_decode_gray_with_options(engine, img, w, h, w, &legacy_opts, &results);
+        REQUIRE(st == BARCODE_STATUS_OK);
+        REQUIRE(barcode_engine_get_result_count(results) == 1);
+        st = barcode_engine_get_result(results, 0, &res);
+        REQUIRE(st == BARCODE_STATUS_OK);
+        REQUIRE(strcmp(res.text, "A1") == 0);
+        barcode_engine_free_results(results);
+        results = NULL;
+    }
+
+    /* Zero-copy ROI cropping and bounding-box remapping */
+    {
+        const int32_t cw = 200, ch = 80;
+        const int32_t bw = 96, bh = 16;
+        uint8_t canvas[200 * 80];
+        uint8_t bar[96 * 16];
+        memset(canvas, 255, sizeof(canvas));
+        render_code39_a1(bar, bw, bh, 1, 0);
+        for (int32_t y = 0; y < bh; ++y) {
+            memcpy(&canvas[(32 + y) * cw + 60], &bar[y * bw], (size_t)bw);
+        }
+
+        barcode_decode_options_t roi_opts = opts;
+        roi_opts.roi.x = 50;
+        roi_opts.roi.y = 20;
+        roi_opts.roi.width = 120;
+        roi_opts.roi.height = 40;
+        st = barcode_engine_decode_gray_with_options(engine, canvas, cw, ch, cw, &roi_opts,
+                                                     &results);
+        REQUIRE(st == BARCODE_STATUS_OK);
+        REQUIRE(barcode_engine_get_result_count(results) == 1);
+        barcode_result_t res;
+        st = barcode_engine_get_result(results, 0, &res);
+        REQUIRE(st == BARCODE_STATUS_OK);
+        REQUIRE(res.format == BARCODE_FORMAT_CODE_39);
+        REQUIRE(strcmp(res.text, "A1") == 0);
+        REQUIRE(res.bounding_box.x >= 50 && res.bounding_box.y >= 20);
+        barcode_engine_free_results(results);
+        results = NULL;
+
+        roi_opts.roi.x = 0;
+        roi_opts.roi.y = 0;
+        roi_opts.roi.width = 40;
+        roi_opts.roi.height = 20;
+        st = barcode_engine_decode_gray_with_options(engine, canvas, cw, ch, cw, &roi_opts,
+                                                     &results);
+        REQUIRE(st == BARCODE_STATUS_NOT_FOUND);
+        REQUIRE(barcode_engine_get_result_count(results) == 0);
+        barcode_engine_free_results(results);
+        results = NULL;
+
+        roi_opts.roi.x = 250;
+        roi_opts.roi.y = 0;
+        roi_opts.roi.width = 20;
+        roi_opts.roi.height = 20;
+        st = barcode_engine_decode_gray_with_options(engine, canvas, cw, ch, cw, &roi_opts,
+                                                     &results);
+        REQUIRE(st == BARCODE_STATUS_INVALID_ARGUMENT);
+
+        roi_opts.roi.x = -1;
+        roi_opts.roi.y = 0;
+        roi_opts.roi.width = 20;
+        roi_opts.roi.height = 20;
+        st = barcode_engine_decode_gray_with_options(engine, canvas, cw, ch, cw, &roi_opts,
+                                                     &results);
+        REQUIRE(st == BARCODE_STATUS_INVALID_ARGUMENT);
     }
 
     /* Invalid options checks */

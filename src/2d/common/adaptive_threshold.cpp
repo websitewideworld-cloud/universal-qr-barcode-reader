@@ -7,9 +7,10 @@
 
 namespace barcode::twod {
 
-BitMatrix binarize_otsu(const GrayImageView &view, bool invert) {
+void binarize_otsu_into(const GrayImageView &view, BitMatrix &out, bool invert) {
     if (!view.is_valid()) {
-        return {};
+        out.reset(0, 0);
+        return;
     }
     std::array<uint64_t, 256> hist{};
     for (int32_t y = 0; y < view.height; ++y) {
@@ -49,7 +50,7 @@ BitMatrix binarize_otsu(const GrayImageView &view, bool invert) {
         }
     }
 
-    BitMatrix out(view.width, view.height);
+    out.reset(view.width, view.height);
     for (int32_t y = 0; y < view.height; ++y) {
         const uint8_t *r = view.row(y);
         for (int32_t x = 0; x < view.width; ++x) {
@@ -59,13 +60,19 @@ BitMatrix binarize_otsu(const GrayImageView &view, bool invert) {
             }
         }
     }
+}
+
+BitMatrix binarize_otsu(const GrayImageView &view, bool invert) {
+    BitMatrix out;
+    binarize_otsu_into(view, out, invert);
     return out;
 }
 
-BitMatrix binarize_adaptive(const GrayImageView &view, bool invert, int32_t block_size,
-                            int32_t bias) {
+void binarize_adaptive_into(const GrayImageView &view, BitMatrix &out, bool invert,
+                            int32_t block_size, int32_t bias) {
     if (!view.is_valid()) {
-        return {};
+        out.reset(0, 0);
+        return;
     }
     const int32_t w = view.width;
     const int32_t h = view.height;
@@ -99,10 +106,11 @@ BitMatrix binarize_adaptive(const GrayImageView &view, bool invert, int32_t bloc
     const int32_t global_mid = (static_cast<int32_t>(gmin) + static_cast<int32_t>(gmax)) / 2;
     const int32_t low_contrast = (gmax - gmin) < 24;
     if (low_contrast) {
-        return binarize_otsu(view, invert);
+        binarize_otsu_into(view, out, invert);
+        return;
     }
 
-    BitMatrix out(w, h);
+    out.reset(w, h);
     if (fits_u32) {
         thread_local std::vector<uint32_t> integral32;
         integral32.assign(integral_elems, 0u);
@@ -181,6 +189,12 @@ BitMatrix binarize_adaptive(const GrayImageView &view, bool invert, int32_t bloc
             }
         }
     }
+}
+
+BitMatrix binarize_adaptive(const GrayImageView &view, bool invert, int32_t block_size,
+                            int32_t bias) {
+    BitMatrix out;
+    binarize_adaptive_into(view, out, invert, block_size, bias);
     return out;
 }
 

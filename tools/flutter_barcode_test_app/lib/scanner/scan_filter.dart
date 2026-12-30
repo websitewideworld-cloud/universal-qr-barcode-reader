@@ -64,6 +64,11 @@ class ScanConfig {
 
   BarcodeDecodeOptions toNativeOptions({int? orientationHintOverride}) {
     final effAdaptive = mode == ScanMode.fast ? false : enableAdaptive;
+    final int nativeScanMode = switch (mode) {
+      ScanMode.fast => kBarcodeScanModeFast,
+      ScanMode.balanced => kBarcodeScanModeBalanced,
+      ScanMode.robust => kBarcodeScanModeRobust,
+    };
     return BarcodeDecodeOptions(
       maxResults: maxResults,
       enableInverted: enableInverted,
@@ -71,6 +76,8 @@ class ScanConfig {
       enableAdaptive: effAdaptive,
       minContrastRange: minContrastRange,
       orientationHint: orientationHintOverride ?? orientationHint,
+      scanMode: nativeScanMode,
+      allowedFormats: allowedFormats?.toList(growable: false),
     );
   }
 }

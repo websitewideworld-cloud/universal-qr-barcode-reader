@@ -167,6 +167,13 @@ typedef struct barcode_macro_pdf417_info {
     int32_t checksum;      /* -1 if not present */
 } barcode_macro_pdf417_info_t;
 
+typedef enum barcode_scan_mode {
+    BARCODE_SCAN_MODE_DEFAULT = 0,
+    BARCODE_SCAN_MODE_FAST = 1,
+    BARCODE_SCAN_MODE_BALANCED = 2,
+    BARCODE_SCAN_MODE_ROBUST = 3
+} barcode_scan_mode_t;
+
 /**
  * @brief ABI-compatible decode options. Always initialize with
  *        barcode_decode_options_init() before overriding fields.
@@ -181,6 +188,10 @@ typedef struct barcode_decode_options {
                                    disables) */
     int32_t orientation_hint;   /* 0 = auto; 90/180/270 = prioritize that rotation */
     int32_t flags;              /* Reserved for future use; must be 0 */
+    int32_t scan_mode;          /* barcode_scan_mode_t (default 0 = DEFAULT/BALANCED) */
+    barcode_rect_t roi; /* {0,0,0,0} = full frame; positive w/h crops zero-copy & remaps bboxes */
+    const barcode_format_t *allowed_formats; /* NULL = all formats allowed */
+    size_t allowed_format_count;             /* 0 = all formats allowed */
 } barcode_decode_options_t;
 
 #ifdef __cplusplus
