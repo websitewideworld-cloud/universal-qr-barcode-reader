@@ -95,7 +95,7 @@ bool decode_direction(const std::vector<int32_t> &runs, bool starts_with_bar, in
             if (d < 0) {
                 break;
             }
-            const int32_t digit_max = *std::max_element(&runs[pos], &runs[pos + 5]);
+            const int32_t digit_max = *std::max_element(runs.data() + pos, runs.data() + pos + 5);
             if (digit_max > max_digit_wide) {
                 max_digit_wide = digit_max;
             }

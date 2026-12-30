@@ -800,8 +800,8 @@ static bool run_scanline_consensus(barcode_engine_t *engine, const barcode::Gray
                     ++v.hits;
                     if (max_results > 0 && !v.emitted &&
                         v.hits >= min_consensus_hits(view.height, k.first, k.second)) {
-                        const int32_t conf = compute_confidence(
-                            k.first, k.second, v.hits, from_inverted, from_deskew, false);
+                        const int32_t conf = compute_confidence(k.first, k.second, v.hits,
+                                                                from_inverted, from_deskew, false);
                         if (conf >= opts.min_confidence) {
                             v.first_sym.confidence = conf;
                             v.emitted = true;
@@ -876,8 +876,8 @@ static bool run_scanline_consensus(barcode_engine_t *engine, const barcode::Gray
                     ++v.hits;
                     if (max_results > 0 && !v.emitted &&
                         v.hits >= min_consensus_hits(view.width, k.first, k.second)) {
-                        const int32_t conf = compute_confidence(
-                            k.first, k.second, v.hits, from_inverted, from_deskew, false);
+                        const int32_t conf = compute_confidence(k.first, k.second, v.hits,
+                                                                from_inverted, from_deskew, false);
                         if (conf >= opts.min_confidence) {
                             v.first_sym.confidence = conf;
                             v.emitted = true;
@@ -1069,9 +1069,8 @@ static barcode_status_t decode_gray_view(barcode_engine_t *engine,
             if (!found_2d && enable_inverted && !reached_max(list, max_results)) {
                 scratch.bit_matrix.invert_all();
                 otsu_ready = false;
-                found_2d =
-                    run_2d_on_matrix(scratch.bit_matrix, 0, opts, list, max_results, 1, false,
-                                     true);
+                found_2d = run_2d_on_matrix(scratch.bit_matrix, 0, opts, list, max_results, 1,
+                                            false, true);
             }
 
             if (!found_2d && enable_downscale && !reached_max(list, max_results)) {

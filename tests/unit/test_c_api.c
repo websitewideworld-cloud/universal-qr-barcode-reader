@@ -188,8 +188,8 @@ int main(void) {
         for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i) {
             barcode_decode_options_t mode_opts = opts;
             mode_opts.scan_mode = (int32_t)modes[i];
-            st = barcode_engine_decode_gray_with_options(engine, img, w, h, w, &mode_opts,
-                                                         &results);
+            st =
+                barcode_engine_decode_gray_with_options(engine, img, w, h, w, &mode_opts, &results);
             REQUIRE(st == BARCODE_STATUS_OK);
             REQUIRE(barcode_engine_get_result_count(results) == 1);
             st = barcode_engine_get_result(results, 0, &res);
@@ -200,8 +200,8 @@ int main(void) {
         }
         barcode_decode_options_t bad_mode_opts = opts;
         bad_mode_opts.scan_mode = 99;
-        st = barcode_engine_decode_gray_with_options(engine, img, w, h, w, &bad_mode_opts,
-                                                     &results);
+        st =
+            barcode_engine_decode_gray_with_options(engine, img, w, h, w, &bad_mode_opts, &results);
         REQUIRE(st == BARCODE_STATUS_INVALID_ARGUMENT);
 
         /* allowed_formats filtering */
@@ -256,8 +256,7 @@ int main(void) {
         {
             barcode_decode_options_t pre_ext_opts;
             memset(&pre_ext_opts, 0, sizeof(pre_ext_opts));
-            pre_ext_opts.struct_size =
-                (uint32_t)offsetof(barcode_decode_options_t, enable_denoise);
+            pre_ext_opts.struct_size = (uint32_t)offsetof(barcode_decode_options_t, enable_denoise);
             pre_ext_opts.enable_inverted = 1;
             pre_ext_opts.enable_downscale = 1;
             pre_ext_opts.enable_adaptive = 1;
