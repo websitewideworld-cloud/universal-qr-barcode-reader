@@ -106,6 +106,8 @@ struct DecodeScratch {
     std::vector<uint8_t> column;
     std::vector<int32_t> scan_indices;
     barcode::twod::BitMatrix bit_matrix;
+    barcode::twod::BitMatrix denoise_tmp;
+    barcode::twod::BitMatrix denoise_out;
 };
 
 void build_center_first_indices(int32_t dim, int32_t step, std::vector<int32_t> &out) {
@@ -144,6 +146,11 @@ barcode_decode_options_t make_default_options() {
     opts.roi = barcode_rect_t{0, 0, 0, 0};
     opts.allowed_formats = nullptr;
     opts.allowed_format_count = 0;
+    opts.enable_denoise = 0;
+    opts.is_pure = 0;
+    opts.text_mode = BARCODE_TEXT_MODE_PLAIN;
+    opts.character_set = BARCODE_CHARSET_AUTO;
+    opts.min_confidence = 0;
     return opts;
 }
 
@@ -175,6 +182,17 @@ bool resolve_options(const barcode_decode_options_t *in_opts, barcode_decode_opt
         return false;
     }
     if (out_opts.allowed_format_count > 0 && !out_opts.allowed_formats) {
+        return false;
+    }
+    if (out_opts.text_mode < BARCODE_TEXT_MODE_PLAIN ||
+        out_opts.text_mode > BARCODE_TEXT_MODE_ECI) {
+        return false;
+    }
+    if (out_opts.character_set < BARCODE_CHARSET_AUTO ||
+        out_opts.character_set > BARCODE_CHARSET_BINARY) {
+        return false;
+    }
+    if (out_opts.min_confidence < 0 || out_opts.min_confidence > 100) {
         return false;
     }
     return true;
@@ -214,35 +232,375 @@ bool apply_roi(const barcode::GrayImageView &src, const barcode_rect_t &roi,
     return true;
 }
 
+bool is_matrix_2d_format(barcode_format_t fmt) {
+    switch (fmt) {
+    case BARCODE_FORMAT_QR_CODE:
+    case BARCODE_FORMAT_QR_CODE_MODEL_1:
+    case BARCODE_FORMAT_MICRO_QR_CODE:
+    case BARCODE_FORMAT_DATA_MATRIX:
+    case BARCODE_FORMAT_AZTEC_CODE:
+    case BARCODE_FORMAT_PDF417:
+    case BARCODE_FORMAT_COMPACT_PDF417:
+    case BARCODE_FORMAT_MICRO_PDF417:
+    case BARCODE_FORMAT_MAXICODE:
+    case BARCODE_FORMAT_RMQR_CODE:
+    case BARCODE_FORMAT_DOTCODE:
+    case BARCODE_FORMAT_HAN_XIN:
+    case BARCODE_FORMAT_GRID_MATRIX:
+    case BARCODE_FORMAT_CODE_ONE:
+    case BARCODE_FORMAT_GS1_COMPOSITE_CCA:
+    case BARCODE_FORMAT_GS1_COMPOSITE_CCB:
+    case BARCODE_FORMAT_GS1_COMPOSITE_CCC:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool is_strong_checksummed_1d(barcode_format_t fmt) {
+    switch (fmt) {
+    case BARCODE_FORMAT_CODE_128:
+    case BARCODE_FORMAT_GS1_128:
+    case BARCODE_FORMAT_HIBC_CODE128:
+    case BARCODE_FORMAT_EAN_13:
+    case BARCODE_FORMAT_EAN_8:
+    case BARCODE_FORMAT_EAN_2:
+    case BARCODE_FORMAT_EAN_5:
+    case BARCODE_FORMAT_UPC_A:
+    case BARCODE_FORMAT_UPC_E:
+    case BARCODE_FORMAT_ISBN_13:
+    case BARCODE_FORMAT_ISSN:
+    case BARCODE_FORMAT_JAN_13:
+    case BARCODE_FORMAT_CODE_93:
+    case BARCODE_FORMAT_CODE_93_EXTENDED:
+    case BARCODE_FORMAT_GS1_DATABAR_OMNIDIRECTIONAL:
+    case BARCODE_FORMAT_GS1_DATABAR_LIMITED:
+    case BARCODE_FORMAT_GS1_DATABAR_EXPANDED:
+    case BARCODE_FORMAT_GS1_DATABAR_STACKED:
+    case BARCODE_FORMAT_GS1_DATABAR_TRUNCATED:
+    case BARCODE_FORMAT_GS1_DATABAR_STACKED_OMNI:
+    case BARCODE_FORMAT_GS1_DATABAR_EXPANDED_STACKED:
+    case BARCODE_FORMAT_TELEPEN:
+    case BARCODE_FORMAT_TELEPEN_NUMERIC:
+    case BARCODE_FORMAT_CODABLOCK_F:
+    case BARCODE_FORMAT_CODE_16K:
+    case BARCODE_FORMAT_CODE_49:
+    case BARCODE_FORMAT_AUSTRALIA_POST_STANDARD:
+    case BARCODE_FORMAT_AUSTRALIA_POST_REPLY_PAID:
+    case BARCODE_FORMAT_AUSTRALIA_POST_ROUTING:
+    case BARCODE_FORMAT_AUSTRALIA_POST_REDIRECTION:
+    case BARCODE_FORMAT_DUTCH_POST_KIX:
+    case BARCODE_FORMAT_JAPAN_POST:
+    case BARCODE_FORMAT_USPS_INTELLIGENT_MAIL:
+    case BARCODE_FORMAT_ROYAL_MAIL_MAILMARK:
+    case BARCODE_FORMAT_ROYAL_MAIL_RM4SCC:
+    case BARCODE_FORMAT_POSTBAR_C10:
+    case BARCODE_FORMAT_POSTBAR_D22:
+    case BARCODE_FORMAT_POSTBAR_G12:
+    case BARCODE_FORMAT_SINGAPORE_POST:
+    case BARCODE_FORMAT_SWISS_POST:
+    case BARCODE_FORMAT_CHINA_POST:
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool any_matrix_2d_allowed(const barcode_decode_options_t &opts) {
     if (!opts.allowed_formats || opts.allowed_format_count == 0) {
         return true;
     }
     for (size_t i = 0; i < opts.allowed_format_count; ++i) {
-        switch (opts.allowed_formats[i]) {
-        case BARCODE_FORMAT_QR_CODE:
-        case BARCODE_FORMAT_QR_CODE_MODEL_1:
-        case BARCODE_FORMAT_MICRO_QR_CODE:
-        case BARCODE_FORMAT_DATA_MATRIX:
-        case BARCODE_FORMAT_AZTEC_CODE:
-        case BARCODE_FORMAT_PDF417:
-        case BARCODE_FORMAT_COMPACT_PDF417:
-        case BARCODE_FORMAT_MICRO_PDF417:
-        case BARCODE_FORMAT_MAXICODE:
-        case BARCODE_FORMAT_RMQR_CODE:
-        case BARCODE_FORMAT_DOTCODE:
-        case BARCODE_FORMAT_HAN_XIN:
-        case BARCODE_FORMAT_GRID_MATRIX:
-        case BARCODE_FORMAT_CODE_ONE:
-        case BARCODE_FORMAT_GS1_COMPOSITE_CCA:
-        case BARCODE_FORMAT_GS1_COMPOSITE_CCB:
-        case BARCODE_FORMAT_GS1_COMPOSITE_CCC:
+        if (is_matrix_2d_format(opts.allowed_formats[i])) {
             return true;
-        default:
-            break;
         }
     }
     return false;
+}
+
+bool is_valid_utf8(const std::string &s) {
+    const size_t n = s.size();
+    size_t i = 0;
+    while (i < n) {
+        const auto c = static_cast<uint8_t>(s[i]);
+        if (c < 0x80u) {
+            ++i;
+        } else if (c >= 0xC2u && c <= 0xDFu) {
+            if (i + 1 >= n) {
+                return false;
+            }
+            const auto c1 = static_cast<uint8_t>(s[i + 1]);
+            if ((c1 & 0xC0u) != 0x80u) {
+                return false;
+            }
+            i += 2;
+        } else if (c >= 0xE0u && c <= 0xEFu) {
+            if (i + 2 >= n) {
+                return false;
+            }
+            const auto c1 = static_cast<uint8_t>(s[i + 1]);
+            const auto c2 = static_cast<uint8_t>(s[i + 2]);
+            if ((c2 & 0xC0u) != 0x80u) {
+                return false;
+            }
+            if (c == 0xE0u) {
+                if (c1 < 0xA0u || c1 > 0xBFu) {
+                    return false;
+                }
+            } else if (c == 0xEDu) {
+                if (c1 < 0x80u || c1 > 0x9Fu) {
+                    return false;
+                }
+            } else if ((c1 & 0xC0u) != 0x80u) {
+                return false;
+            }
+            i += 3;
+        } else if (c >= 0xF0u && c <= 0xF4u) {
+            if (i + 3 >= n) {
+                return false;
+            }
+            const auto c1 = static_cast<uint8_t>(s[i + 1]);
+            const auto c2 = static_cast<uint8_t>(s[i + 2]);
+            const auto c3 = static_cast<uint8_t>(s[i + 3]);
+            if ((c2 & 0xC0u) != 0x80u || (c3 & 0xC0u) != 0x80u) {
+                return false;
+            }
+            if (c == 0xF0u) {
+                if (c1 < 0x90u || c1 > 0xBFu) {
+                    return false;
+                }
+            } else if (c == 0xF4u) {
+                if (c1 < 0x80u || c1 > 0x8Fu) {
+                    return false;
+                }
+            } else if ((c1 & 0xC0u) != 0x80u) {
+                return false;
+            }
+            i += 4;
+        } else {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::string latin1_to_utf8(const uint8_t *data, size_t len) {
+    std::string out;
+    out.reserve(len + len / 4);
+    for (size_t i = 0; i < len; ++i) {
+        const uint8_t b = data[i];
+        if (b < 0x80u) {
+            out.push_back(static_cast<char>(b));
+        } else {
+            out.push_back(static_cast<char>(0xC0u | (b >> 6)));
+            out.push_back(static_cast<char>(0x80u | (b & 0x3Fu)));
+        }
+    }
+    return out;
+}
+
+std::string sanitize_utf8(const std::string &s) {
+    std::string out;
+    out.reserve(s.size());
+    const size_t n = s.size();
+    size_t i = 0;
+    while (i < n) {
+        const auto c = static_cast<uint8_t>(s[i]);
+        if (c < 0x80u) {
+            out.push_back(static_cast<char>(c));
+            ++i;
+            continue;
+        }
+        size_t seq_len = 0;
+        if (c >= 0xC2u && c <= 0xDFu && i + 1 < n) {
+            const auto c1 = static_cast<uint8_t>(s[i + 1]);
+            if ((c1 & 0xC0u) == 0x80u) {
+                seq_len = 2;
+            }
+        } else if (c >= 0xE0u && c <= 0xEFu && i + 2 < n) {
+            const auto c1 = static_cast<uint8_t>(s[i + 1]);
+            const auto c2 = static_cast<uint8_t>(s[i + 2]);
+            const bool c1_ok = (c == 0xE0u)   ? (c1 >= 0xA0u && c1 <= 0xBFu)
+                               : (c == 0xEDu) ? (c1 >= 0x80u && c1 <= 0x9Fu)
+                                              : ((c1 & 0xC0u) == 0x80u);
+            if (c1_ok && (c2 & 0xC0u) == 0x80u) {
+                seq_len = 3;
+            }
+        } else if (c >= 0xF0u && c <= 0xF4u && i + 3 < n) {
+            const auto c1 = static_cast<uint8_t>(s[i + 1]);
+            const auto c2 = static_cast<uint8_t>(s[i + 2]);
+            const auto c3 = static_cast<uint8_t>(s[i + 3]);
+            const bool c1_ok = (c == 0xF0u)   ? (c1 >= 0x90u && c1 <= 0xBFu)
+                               : (c == 0xF4u) ? (c1 >= 0x80u && c1 <= 0x8Fu)
+                                              : ((c1 & 0xC0u) == 0x80u);
+            if (c1_ok && (c2 & 0xC0u) == 0x80u && (c3 & 0xC0u) == 0x80u) {
+                seq_len = 4;
+            }
+        }
+        if (seq_len > 0) {
+            out.append(s, i, seq_len);
+            i += seq_len;
+        } else {
+            out.push_back('?');
+            ++i;
+        }
+    }
+    return out;
+}
+
+void get_raw_bytes(const barcode::DecodedSymbol &sym, const uint8_t *&data, size_t &len) {
+    if (!sym.payload.empty()) {
+        data = sym.payload.data();
+        len = sym.payload.size();
+    } else {
+        data = reinterpret_cast<const uint8_t *>(sym.text.data());
+        len = sym.text.size();
+    }
+}
+
+std::string apply_charset(const barcode::DecodedSymbol &sym, int32_t charset) {
+    switch (charset) {
+    case BARCODE_CHARSET_UTF8:
+        return sanitize_utf8(sym.text);
+    case BARCODE_CHARSET_ISO_8859_1: {
+        const uint8_t *data = nullptr;
+        size_t len = 0;
+        get_raw_bytes(sym, data, len);
+        return latin1_to_utf8(data, len);
+    }
+    case BARCODE_CHARSET_ASCII: {
+        std::string out;
+        out.reserve(sym.text.size());
+        for (char ch : sym.text) {
+            const auto b = static_cast<uint8_t>(ch);
+            out.push_back(b < 0x80u ? ch : '?');
+        }
+        return out;
+    }
+    case BARCODE_CHARSET_BINARY: {
+        const uint8_t *data = nullptr;
+        size_t len = 0;
+        get_raw_bytes(sym, data, len);
+        return std::string(reinterpret_cast<const char *>(data), len);
+    }
+    case BARCODE_CHARSET_AUTO:
+    default:
+        if (is_valid_utf8(sym.text)) {
+            return sym.text;
+        }
+        return latin1_to_utf8(reinterpret_cast<const uint8_t *>(sym.text.data()), sym.text.size());
+    }
+}
+
+std::string apply_text_mode(const barcode::DecodedSymbol &sym, const std::string &charset_text,
+                            int32_t text_mode) {
+    static constexpr char kHex[] = "0123456789ABCDEF";
+    switch (text_mode) {
+    case BARCODE_TEXT_MODE_ESCAPED: {
+        std::string out;
+        out.reserve(charset_text.size());
+        for (char ch : charset_text) {
+            const auto b = static_cast<uint8_t>(ch);
+            switch (b) {
+            case 0x00u:
+                out.append("<NUL>");
+                break;
+            case 0x09u:
+                out.append("<TAB>");
+                break;
+            case 0x0Au:
+                out.append("<LF>");
+                break;
+            case 0x0Du:
+                out.append("<CR>");
+                break;
+            case 0x1Bu:
+                out.append("<ESC>");
+                break;
+            case 0x1Cu:
+                out.append("<FS>");
+                break;
+            case 0x1Du:
+                out.append("<GS>");
+                break;
+            case 0x1Eu:
+                out.append("<RS>");
+                break;
+            case 0x1Fu:
+                out.append("<US>");
+                break;
+            case 0x7Fu:
+                out.append("<DEL>");
+                break;
+            case '\\':
+                out.append("\\\\");
+                break;
+            default:
+                if (b < 0x20u) {
+                    out.append("\\x");
+                    out.push_back(kHex[(b >> 4) & 0x0Fu]);
+                    out.push_back(kHex[b & 0x0Fu]);
+                } else {
+                    out.push_back(ch);
+                }
+                break;
+            }
+        }
+        return out;
+    }
+    case BARCODE_TEXT_MODE_HEX: {
+        const uint8_t *data = nullptr;
+        size_t len = 0;
+        get_raw_bytes(sym, data, len);
+        std::string out;
+        if (len > 0) {
+            out.reserve(len * 3 - 1);
+            for (size_t i = 0; i < len; ++i) {
+                if (i > 0) {
+                    out.push_back(' ');
+                }
+                const uint8_t b = data[i];
+                out.push_back(kHex[(b >> 4) & 0x0Fu]);
+                out.push_back(kHex[b & 0x0Fu]);
+            }
+        }
+        return out;
+    }
+    case BARCODE_TEXT_MODE_HRI: {
+        std::string out;
+        out.reserve(charset_text.size());
+        for (char ch : charset_text) {
+            const auto b = static_cast<uint8_t>(ch);
+            if (b == 0x1Du) {
+                out.push_back(' ');
+            } else if (b < 0x20u || b == 0x7Fu) {
+                continue;
+            } else {
+                out.push_back(ch);
+            }
+        }
+        return out;
+    }
+    case BARCODE_TEXT_MODE_ECI:
+        if (is_valid_utf8(charset_text)) {
+            return charset_text;
+        }
+        return latin1_to_utf8(reinterpret_cast<const uint8_t *>(charset_text.data()),
+                              charset_text.size());
+    case BARCODE_TEXT_MODE_PLAIN:
+    default:
+        return charset_text;
+    }
+}
+
+void format_symbol_text(barcode::DecodedSymbol &sym, const barcode_decode_options_t &opts) {
+    if (opts.character_set != BARCODE_CHARSET_AUTO || opts.text_mode != BARCODE_TEXT_MODE_PLAIN) {
+        const std::string charset_text = apply_charset(sym, opts.character_set);
+        sym.text = apply_text_mode(sym, charset_text, opts.text_mode);
+    } else if (!is_valid_utf8(sym.text)) {
+        sym.text =
+            latin1_to_utf8(reinterpret_cast<const uint8_t *>(sym.text.data()), sym.text.size());
+    }
 }
 
 inline bool reached_max(const barcode_result_list_t *list, int32_t max_results) {
@@ -258,13 +616,18 @@ inline void scale_bbox(barcode::DecodedSymbol &sym, int32_t scale) {
     }
 }
 
-void finalize_result_list(barcode_result_list_t *list, int32_t max_results) {
-    if (max_results > 0 && list->storage.size() > static_cast<size_t>(max_results)) {
-        list->storage.resize(static_cast<size_t>(max_results));
+void finalize_result_list(barcode_result_list_t *list, const barcode_decode_options_t &opts) {
+    std::stable_sort(list->storage.begin(), list->storage.end(),
+                     [](const barcode::DecodedSymbol &a, const barcode::DecodedSymbol &b) {
+                         return a.confidence > b.confidence;
+                     });
+    if (opts.max_results > 0 && list->storage.size() > static_cast<size_t>(opts.max_results)) {
+        list->storage.resize(static_cast<size_t>(opts.max_results));
     }
     list->items.clear();
     list->items.reserve(list->storage.size());
-    for (const auto &sym : list->storage) {
+    for (auto &sym : list->storage) {
+        format_symbol_text(sym, opts);
         barcode_result_t item{};
         item.format = sym.format;
         item.payload = sym.payload.empty() ? nullptr : sym.payload.data();
@@ -304,19 +667,58 @@ static int32_t min_consensus_hits(int32_t span_dim, barcode_format_t fmt, const 
     return 2;
 }
 
-static void add_unique_symbol(barcode_result_list_t *list, barcode::DecodedSymbol sym) {
-    for (const auto &existing : list->storage) {
+static int32_t compute_confidence(barcode_format_t fmt, const std::string &text, int32_t hits,
+                                  bool from_inverted, bool from_deskew, bool from_denoise) {
+    int32_t score = 0;
+    if (is_matrix_2d_format(fmt) || fmt == BARCODE_FORMAT_ULTRACODE ||
+        fmt == BARCODE_FORMAT_JAB_CODE) {
+        score = 96;
+        if (from_denoise) {
+            score -= 4;
+        }
+        if (from_inverted) {
+            score -= 2;
+        }
+        return std::max<int32_t>(80, std::min<int32_t>(100, score));
+    }
+    if (is_weak_fallback_format(fmt) || is_short_unchecksummed_2of5(fmt, text)) {
+        score = 55 + std::min<int32_t>(hits, 6);
+    } else if (is_strong_checksummed_1d(fmt)) {
+        score = 90 + std::min<int32_t>(hits, 5);
+    } else {
+        score = 82 + std::min<int32_t>(hits, 8);
+    }
+    if (from_inverted) {
+        score -= 3;
+    }
+    if (from_deskew) {
+        score -= 4;
+    }
+    return std::max<int32_t>(1, std::min<int32_t>(100, score));
+}
+
+static bool add_unique_symbol(barcode_result_list_t *list, barcode::DecodedSymbol sym,
+                              int32_t min_confidence = 0) {
+    if (min_confidence > 0 && sym.confidence < min_confidence) {
+        return false;
+    }
+    for (auto &existing : list->storage) {
         if (existing.format == sym.format && existing.text == sym.text) {
-            return;
+            if (sym.confidence > existing.confidence) {
+                existing.confidence = sym.confidence;
+            }
+            return false;
         }
     }
     list->storage.push_back(std::move(sym));
+    return true;
 }
 
 static bool run_image_decoders(barcode_engine_t *engine, const barcode::GrayImageView &view,
                                bool weak_only, int32_t base_orient,
                                const barcode_decode_options_t &opts, barcode_result_list_t *list,
-                               int32_t max_results = 0) {
+                               int32_t max_results = 0, bool from_inverted = false,
+                               bool from_deskew = false) {
     const size_t before = list->storage.size();
     for (const auto &decoder : engine->decoders) {
         if (reached_max(list, max_results)) {
@@ -332,7 +734,9 @@ static bool run_image_decoders(barcode_engine_t *engine, const barcode::GrayImag
         barcode::DecodedSymbol sym;
         if (decoder->decode_image(view, sym)) {
             sym.orientation_degrees = (sym.orientation_degrees + base_orient) % 360;
-            add_unique_symbol(list, std::move(sym));
+            sym.confidence =
+                compute_confidence(sym.format, sym.text, 1, from_inverted, from_deskew, false);
+            add_unique_symbol(list, std::move(sym), opts.min_confidence);
         }
     }
     return list->storage.size() > before;
@@ -341,7 +745,8 @@ static bool run_image_decoders(barcode_engine_t *engine, const barcode::GrayImag
 static bool run_scanline_consensus(barcode_engine_t *engine, const barcode::GrayImageView &view,
                                    barcode::ScanlineMode mode, bool invert, int32_t num_samples,
                                    int32_t base_orient, const barcode_decode_options_t &opts,
-                                   barcode_result_list_t *list, int32_t max_results = 0) {
+                                   barcode_result_list_t *list, int32_t max_results = 0,
+                                   bool from_inverted = false, bool from_deskew = false) {
     using Key = std::pair<barcode_format_t, std::string>;
     struct Vote {
         int32_t hits = 0;
@@ -395,11 +800,19 @@ static bool run_scanline_consensus(barcode_engine_t *engine, const barcode::Gray
                     ++v.hits;
                     if (max_results > 0 && !v.emitted &&
                         v.hits >= min_consensus_hits(view.height, k.first, k.second)) {
-                        v.emitted = true;
-                        add_unique_symbol(list, std::move(v.first_sym));
-                        found_any = true;
-                        if (reached_max(list, max_results)) {
-                            return true;
+                        const int32_t conf = compute_confidence(
+                            k.first, k.second, v.hits, from_inverted, from_deskew, false);
+                        if (conf >= opts.min_confidence) {
+                            v.first_sym.confidence = conf;
+                            v.emitted = true;
+                            const size_t before = list->storage.size();
+                            add_unique_symbol(list, std::move(v.first_sym), opts.min_confidence);
+                            if (list->storage.size() > before) {
+                                found_any = true;
+                            }
+                            if (reached_max(list, max_results)) {
+                                return true;
+                            }
                         }
                     }
                 }
@@ -412,9 +825,15 @@ static bool run_scanline_consensus(barcode_engine_t *engine, const barcode::Gray
             const int32_t min_hits =
                 min_consensus_hits(view.height, kv.first.first, kv.first.second);
             if (kv.second.hits >= min_hits) {
-                kv.second.emitted = true;
-                add_unique_symbol(list, std::move(kv.second.first_sym));
-                found_any = true;
+                kv.second.first_sym.confidence =
+                    compute_confidence(kv.first.first, kv.first.second, kv.second.hits,
+                                       from_inverted, from_deskew, false);
+                const size_t before = list->storage.size();
+                add_unique_symbol(list, std::move(kv.second.first_sym), opts.min_confidence);
+                if (list->storage.size() > before) {
+                    kv.second.emitted = true;
+                    found_any = true;
+                }
             }
         }
     }
@@ -457,11 +876,19 @@ static bool run_scanline_consensus(barcode_engine_t *engine, const barcode::Gray
                     ++v.hits;
                     if (max_results > 0 && !v.emitted &&
                         v.hits >= min_consensus_hits(view.width, k.first, k.second)) {
-                        v.emitted = true;
-                        add_unique_symbol(list, std::move(v.first_sym));
-                        found_any = true;
-                        if (reached_max(list, max_results)) {
-                            return true;
+                        const int32_t conf = compute_confidence(
+                            k.first, k.second, v.hits, from_inverted, from_deskew, false);
+                        if (conf >= opts.min_confidence) {
+                            v.first_sym.confidence = conf;
+                            v.emitted = true;
+                            const size_t before = list->storage.size();
+                            add_unique_symbol(list, std::move(v.first_sym), opts.min_confidence);
+                            if (list->storage.size() > before) {
+                                found_any = true;
+                            }
+                            if (reached_max(list, max_results)) {
+                                return true;
+                            }
                         }
                     }
                 }
@@ -474,9 +901,15 @@ static bool run_scanline_consensus(barcode_engine_t *engine, const barcode::Gray
             const int32_t min_hits =
                 min_consensus_hits(view.width, kv.first.first, kv.first.second);
             if (kv.second.hits >= min_hits) {
-                kv.second.emitted = true;
-                add_unique_symbol(list, std::move(kv.second.first_sym));
-                found_any = true;
+                kv.second.first_sym.confidence =
+                    compute_confidence(kv.first.first, kv.first.second, kv.second.hits,
+                                       from_inverted, from_deskew, false);
+                const size_t before = list->storage.size();
+                add_unique_symbol(list, std::move(kv.second.first_sym), opts.min_confidence);
+                if (list->storage.size() > before) {
+                    kv.second.emitted = true;
+                    found_any = true;
+                }
             }
         }
     }
@@ -486,27 +919,28 @@ static bool run_scanline_consensus(barcode_engine_t *engine, const barcode::Gray
 static bool try_structured_view(barcode_engine_t *engine, const barcode::GrayImageView &view,
                                 int32_t base_orient, bool fast_only,
                                 const barcode_decode_options_t &opts, barcode_result_list_t *list,
-                                int32_t max_results = 0) {
-    if (run_image_decoders(engine, view, false, base_orient, opts, list, max_results)) {
+                                int32_t max_results = 0, bool from_inverted = false) {
+    if (run_image_decoders(engine, view, false, base_orient, opts, list, max_results, from_inverted,
+                           false)) {
         return true;
     }
     if (run_scanline_consensus(engine, view, barcode::ScanlineMode::GlobalMidpoint, false, 16,
-                               base_orient, opts, list, max_results)) {
+                               base_orient, opts, list, max_results, from_inverted, false)) {
         return true;
     }
     if (run_scanline_consensus(engine, view, barcode::ScanlineMode::LocalAdaptive, false, 24,
-                               base_orient, opts, list, max_results)) {
+                               base_orient, opts, list, max_results, from_inverted, false)) {
         return true;
     }
     if (fast_only) {
         return false;
     }
     if (run_scanline_consensus(engine, view, barcode::ScanlineMode::LocalAdaptiveMedian3, false, 24,
-                               base_orient, opts, list, max_results)) {
+                               base_orient, opts, list, max_results, from_inverted, false)) {
         return true;
     }
     if (run_scanline_consensus(engine, view, barcode::ScanlineMode::Subpixel4xSharpen, false, 24,
-                               base_orient, opts, list, max_results)) {
+                               base_orient, opts, list, max_results, from_inverted, false)) {
         return true;
     }
     return false;
@@ -514,7 +948,8 @@ static bool try_structured_view(barcode_engine_t *engine, const barcode::GrayIma
 
 static bool run_2d_on_matrix(const barcode::twod::BitMatrix &bits, int32_t base_orient,
                              const barcode_decode_options_t &opts, barcode_result_list_t *list,
-                             int32_t max_results = 0, int32_t bbox_scale = 1) {
+                             int32_t max_results = 0, int32_t bbox_scale = 1,
+                             bool from_denoise = false, bool from_inverted = false) {
     const size_t before = list->storage.size();
     std::vector<barcode::DecodedSymbol> syms;
     auto flush_syms = [&]() {
@@ -523,7 +958,9 @@ static bool run_2d_on_matrix(const barcode::twod::BitMatrix &bits, int32_t base_
                 continue;
             }
             scale_bbox(s, bbox_scale);
-            add_unique_symbol(list, std::move(s));
+            s.confidence =
+                compute_confidence(s.format, s.text, 1, from_inverted, false, from_denoise);
+            add_unique_symbol(list, std::move(s), opts.min_confidence);
             if (reached_max(list, max_results)) {
                 break;
             }
@@ -566,7 +1003,8 @@ static bool run_2d_on_matrix(const barcode::twod::BitMatrix &bits, int32_t base_
              barcode::twod::decode_rmqr_from_matrix);
     try_step(format_allowed(opts, BARCODE_FORMAT_DOTCODE),
              barcode::twod::decode_dotcode_from_matrix);
-    try_step(format_allowed(opts, BARCODE_FORMAT_HAN_XIN), barcode::twod::decode_hanxin_from_matrix);
+    try_step(format_allowed(opts, BARCODE_FORMAT_HAN_XIN),
+             barcode::twod::decode_hanxin_from_matrix);
     try_step(format_allowed(opts, BARCODE_FORMAT_GRID_MATRIX),
              barcode::twod::decode_gridmatrix_from_matrix);
     try_step(format_allowed(opts, BARCODE_FORMAT_CODE_ONE),
@@ -605,69 +1043,97 @@ static barcode_status_t decode_gray_view(barcode_engine_t *engine,
     const int32_t max_results = opts.max_results;
     const bool is_fast = (opts.scan_mode == BARCODE_SCAN_MODE_FAST);
     const bool is_robust = (opts.scan_mode == BARCODE_SCAN_MODE_ROBUST);
+    const bool is_pure = (opts.is_pure != 0);
     const bool enable_inverted = is_robust ? true : (opts.enable_inverted != 0);
     const bool enable_downscale = is_robust ? true : (opts.enable_downscale != 0);
     const bool enable_adaptive = is_fast ? false : (is_robust ? true : (opts.enable_adaptive != 0));
+    const bool enable_denoise = (opts.enable_denoise != 0);
 
     barcode::GrayImageView work_view = view;
     barcode::GrayImageView stripped;
-    bool has_border = barcode::try_strip_outer_border(view, stripped);
+    bool has_border = !is_pure && barcode::try_strip_outer_border(view, stripped);
 
     // Progressive RS/BCH-verified 2D pipeline (runs before 1D so uneven lighting, shadows,
     // or inverted 2D symbols are never hijacked by unchecksummed 1D fallbacks):
     //   1. Fast global Otsu
-    //   2. Fast global inverted Otsu (if enabled)
+    //   2. Fast global inverted Otsu (if enabled, skipped in pure mode)
     //   3. Downscaled 2x/3x/4x global Otsu (+ inverted) for high-resolution frames (if enabled)
     //   4. Local adaptive threshold (+ inverted) fallback (if enabled)
+    //   5. 3x3 morphological closing denoise (+ inverted) fallback (if enable_denoise)
     if (work_view.width >= 11 && work_view.height >= 8 && any_matrix_2d_allowed(opts)) {
         barcode::twod::binarize_otsu_into(work_view, scratch.bit_matrix, false);
+        bool otsu_ready = true;
         bool found_2d = run_2d_on_matrix(scratch.bit_matrix, 0, opts, list, max_results);
 
-        if (!found_2d && enable_inverted && !reached_max(list, max_results)) {
-            scratch.bit_matrix.invert_all();
-            found_2d = run_2d_on_matrix(scratch.bit_matrix, 0, opts, list, max_results);
-        }
+        if (!is_pure) {
+            if (!found_2d && enable_inverted && !reached_max(list, max_results)) {
+                scratch.bit_matrix.invert_all();
+                otsu_ready = false;
+                found_2d =
+                    run_2d_on_matrix(scratch.bit_matrix, 0, opts, list, max_results, 1, false,
+                                     true);
+            }
 
-        if (!found_2d && enable_downscale && !reached_max(list, max_results)) {
-            const int32_t max_dim = std::max(work_view.width, work_view.height);
-            const int32_t min_dim = std::min(work_view.width, work_view.height);
-            if (min_dim >= 320 || max_dim >= 640) {
-                const int32_t factors[3] = {2, 3, 4};
-                for (int32_t factor : factors) {
-                    if (factor == 3 && max_dim < 960) {
-                        continue;
-                    }
-                    if (factor == 4 && max_dim < 1280) {
-                        continue;
-                    }
-                    const barcode::GrayImageView ds =
-                        barcode::make_downscaled(work_view, factor, scratch.downscale_buf);
-                    if (!ds.is_valid() || ds.width < 21 || ds.height < 21) {
-                        continue;
-                    }
-                    barcode::twod::binarize_otsu_into(ds, scratch.bit_matrix, false);
-                    if (run_2d_on_matrix(scratch.bit_matrix, 0, opts, list, max_results, factor)) {
-                        found_2d = true;
-                        break;
-                    }
-                    if (enable_inverted) {
-                        scratch.bit_matrix.invert_all();
+            if (!found_2d && enable_downscale && !reached_max(list, max_results)) {
+                const int32_t max_dim = std::max(work_view.width, work_view.height);
+                const int32_t min_dim = std::min(work_view.width, work_view.height);
+                if (min_dim >= 320 || max_dim >= 640) {
+                    const int32_t factors[3] = {2, 3, 4};
+                    for (int32_t factor : factors) {
+                        if (factor == 3 && max_dim < 960) {
+                            continue;
+                        }
+                        if (factor == 4 && max_dim < 1280) {
+                            continue;
+                        }
+                        const barcode::GrayImageView ds =
+                            barcode::make_downscaled(work_view, factor, scratch.downscale_buf);
+                        if (!ds.is_valid() || ds.width < 21 || ds.height < 21) {
+                            continue;
+                        }
+                        barcode::twod::binarize_otsu_into(ds, scratch.bit_matrix, false);
+                        otsu_ready = false;
                         if (run_2d_on_matrix(scratch.bit_matrix, 0, opts, list, max_results,
                                              factor)) {
                             found_2d = true;
                             break;
                         }
+                        if (enable_inverted) {
+                            scratch.bit_matrix.invert_all();
+                            if (run_2d_on_matrix(scratch.bit_matrix, 0, opts, list, max_results,
+                                                 factor, false, true)) {
+                                found_2d = true;
+                                break;
+                            }
+                        }
                     }
                 }
             }
-        }
 
-        if (!found_2d && enable_adaptive && !reached_max(list, max_results)) {
-            barcode::twod::binarize_adaptive_into(work_view, scratch.bit_matrix, false);
-            found_2d = run_2d_on_matrix(scratch.bit_matrix, 0, opts, list, max_results);
-            if (!found_2d && enable_inverted && !reached_max(list, max_results)) {
-                scratch.bit_matrix.invert_all();
-                run_2d_on_matrix(scratch.bit_matrix, 0, opts, list, max_results);
+            if (!found_2d && enable_adaptive && !reached_max(list, max_results)) {
+                barcode::twod::binarize_adaptive_into(work_view, scratch.bit_matrix, false);
+                otsu_ready = false;
+                found_2d = run_2d_on_matrix(scratch.bit_matrix, 0, opts, list, max_results);
+                if (!found_2d && enable_inverted && !reached_max(list, max_results)) {
+                    scratch.bit_matrix.invert_all();
+                    found_2d = run_2d_on_matrix(scratch.bit_matrix, 0, opts, list, max_results, 1,
+                                                false, true);
+                }
+            }
+
+            if (!found_2d && enable_denoise && !reached_max(list, max_results)) {
+                if (!otsu_ready) {
+                    barcode::twod::binarize_otsu_into(work_view, scratch.bit_matrix, false);
+                }
+                barcode::twod::morphological_close_3x3_into(scratch.bit_matrix, scratch.denoise_tmp,
+                                                            scratch.denoise_out);
+                found_2d = run_2d_on_matrix(scratch.denoise_out, 0, opts, list, max_results, 1,
+                                            true, false);
+                if (!found_2d && enable_inverted && !reached_max(list, max_results)) {
+                    scratch.denoise_out.invert_all();
+                    run_2d_on_matrix(scratch.denoise_out, 0, opts, list, max_results, 1, true,
+                                     true);
+                }
             }
         }
     }
@@ -684,7 +1150,13 @@ static barcode_status_t decode_gray_view(barcode_engine_t *engine,
         }
     }
     if ((list->storage.empty() || has_composite_2d) && !reached_max(list, max_results)) {
-        if (!try_structured_view(engine, work_view, 0, !enable_adaptive, opts, list, max_results)) {
+        if (is_pure) {
+            if (!run_image_decoders(engine, work_view, false, 0, opts, list, max_results)) {
+                run_scanline_consensus(engine, work_view, barcode::ScanlineMode::GlobalMidpoint,
+                                       false, 16, 0, opts, list, max_results);
+            }
+        } else if (!try_structured_view(engine, work_view, 0, !enable_adaptive, opts, list,
+                                        max_results)) {
             if (has_border && !reached_max(list, max_results)) {
                 work_view = stripped;
                 try_structured_view(engine, work_view, 0, !enable_adaptive, opts, list,
@@ -694,7 +1166,7 @@ static barcode_status_t decode_gray_view(barcode_engine_t *engine,
     }
 
     // Stage 2: 180 / 90 / 270 deg rotations for directional image-based & 180-deg decoders
-    if (list->storage.empty() && !reached_max(list, max_results)) {
+    if (!is_pure && list->storage.empty() && !reached_max(list, max_results)) {
         int rots[3] = {180, 90, 270};
         if (opts.orientation_hint == 90) {
             rots[0] = 90;
@@ -726,8 +1198,8 @@ static barcode_status_t decode_gray_view(barcode_engine_t *engine,
         }
     }
 
-    // Stage 3: Small-angle projection deskew fallback (-15..+15 deg); skipped in FAST mode.
-    if (!is_fast && list->storage.empty() && !reached_max(list, max_results) &&
+    // Stage 3: Small-angle projection deskew fallback (-15..+15 deg); skipped in FAST/pure mode.
+    if (!is_pure && !is_fast && list->storage.empty() && !reached_max(list, max_results) &&
         work_view.width >= 20 && work_view.height >= 20) {
         const auto angles = barcode::estimate_skew_angles(work_view);
         for (float ang : angles) {
@@ -736,36 +1208,39 @@ static barcode_status_t decode_gray_view(barcode_engine_t *engine,
             if (!sv.is_valid()) {
                 continue;
             }
-            if (run_image_decoders(engine, sv, false, 0, opts, list, max_results) ||
+            if (run_image_decoders(engine, sv, false, 0, opts, list, max_results, false, true) ||
                 run_scanline_consensus(engine, sv, barcode::ScanlineMode::LocalAdaptive, false, 24,
-                                       0, opts, list, max_results) ||
+                                       0, opts, list, max_results, false, true) ||
                 run_scanline_consensus(engine, sv, barcode::ScanlineMode::Subpixel4xSharpen, false,
-                                       24, 0, opts, list, max_results)) {
+                                       24, 0, opts, list, max_results, false, true)) {
                 break;
             }
         }
     }
 
     // Stage 4: Inverted reflectance (light bars on dark background)
-    if (list->storage.empty() && enable_inverted && !reached_max(list, max_results)) {
+    if (!is_pure && list->storage.empty() && enable_inverted && !reached_max(list, max_results)) {
         barcode::GrayImageView iv = barcode::make_inverted(work_view, scratch.inv_buf);
         if (iv.is_valid()) {
-            try_structured_view(engine, iv, 0, !enable_adaptive, opts, list, max_results);
+            try_structured_view(engine, iv, 0, !enable_adaptive, opts, list, max_results, true);
         }
     }
 
     // Stage 5: Unchecksummed fallback decoders in strict specificity order
     // (Pharmacode Two-Track -> Pharmacode One-Track -> DAFT)
-    if (list->storage.empty() && !reached_max(list, max_results)) {
+    if (!is_pure && list->storage.empty() && !reached_max(list, max_results)) {
         auto try_weak_format = [&](barcode_format_t target_fmt, const barcode::GrayImageView &v,
-                                   int32_t deg) -> bool {
+                                   int32_t deg, bool from_inv) -> bool {
             for (const auto &decoder : engine->decoders) {
                 if (decoder->format() == target_fmt) {
                     barcode::DecodedSymbol sym;
                     if (decoder->decode_image(v, sym)) {
                         sym.orientation_degrees = (sym.orientation_degrees + deg) % 360;
-                        add_unique_symbol(list, std::move(sym));
-                        return true;
+                        sym.confidence =
+                            compute_confidence(sym.format, sym.text, 1, from_inv, false, false);
+                        if (add_unique_symbol(list, std::move(sym), opts.min_confidence)) {
+                            return true;
+                        }
                     }
                 }
             }
@@ -775,7 +1250,7 @@ static barcode_status_t decode_gray_view(barcode_engine_t *engine,
         for (barcode_format_t weak_fmt :
              {BARCODE_FORMAT_PHARMACODE_TWO_TRACK, BARCODE_FORMAT_PHARMACODE_ONE_TRACK,
               BARCODE_FORMAT_DAFT}) {
-            if (format_allowed(opts, weak_fmt) && try_weak_format(weak_fmt, work_view, 0)) {
+            if (format_allowed(opts, weak_fmt) && try_weak_format(weak_fmt, work_view, 0, false)) {
                 break;
             }
         }
@@ -785,7 +1260,7 @@ static barcode_status_t decode_gray_view(barcode_engine_t *engine,
                 for (barcode_format_t weak_fmt :
                      {BARCODE_FORMAT_PHARMACODE_TWO_TRACK, BARCODE_FORMAT_PHARMACODE_ONE_TRACK,
                       BARCODE_FORMAT_DAFT}) {
-                    if (format_allowed(opts, weak_fmt) && try_weak_format(weak_fmt, iv, 0)) {
+                    if (format_allowed(opts, weak_fmt) && try_weak_format(weak_fmt, iv, 0, true)) {
                         break;
                     }
                 }
@@ -799,7 +1274,7 @@ static barcode_status_t decode_gray_view(barcode_engine_t *engine,
             sym.bounding_box.y += roi_oy;
         }
     }
-    finalize_result_list(list, max_results);
+    finalize_result_list(list, opts);
     *out_results = list;
     return list->items.empty() ? BARCODE_STATUS_NOT_FOUND : BARCODE_STATUS_OK;
 }
@@ -1018,13 +1493,15 @@ barcode_status_t barcode_engine_decode_image_with_options(barcode_engine_t *engi
                     if (!format_allowed(opts, sym.format)) {
                         continue;
                     }
-                    add_unique_symbol(list.get(), std::move(sym));
+                    sym.confidence =
+                        compute_confidence(sym.format, sym.text, 1, false, false, false);
+                    add_unique_symbol(list.get(), std::move(sym), opts.min_confidence);
                     if (reached_max(list.get(), opts.max_results)) {
                         break;
                     }
                 }
                 if (!list->storage.empty()) {
-                    finalize_result_list(list.get(), opts.max_results);
+                    finalize_result_list(list.get(), opts);
                     *out_results = list.release();
                     return BARCODE_STATUS_OK;
                 }
@@ -1064,6 +1541,15 @@ barcode_status_t barcode_engine_get_result(const barcode_result_list_t *results,
         return BARCODE_STATUS_INVALID_ARGUMENT;
     }
     *out_result = results->items[index];
+    return BARCODE_STATUS_OK;
+}
+
+barcode_status_t barcode_engine_get_result_confidence(const barcode_result_list_t *results,
+                                                      size_t index, int32_t *out_confidence) {
+    if (!results || !out_confidence || index >= results->storage.size()) {
+        return BARCODE_STATUS_INVALID_ARGUMENT;
+    }
+    *out_confidence = results->storage[index].confidence;
     return BARCODE_STATUS_OK;
 }
 

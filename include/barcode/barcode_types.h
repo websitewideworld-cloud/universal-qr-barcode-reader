@@ -174,6 +174,22 @@ typedef enum barcode_scan_mode {
     BARCODE_SCAN_MODE_ROBUST = 3
 } barcode_scan_mode_t;
 
+typedef enum barcode_text_mode {
+    BARCODE_TEXT_MODE_PLAIN = 0,
+    BARCODE_TEXT_MODE_ESCAPED = 1,
+    BARCODE_TEXT_MODE_HEX = 2,
+    BARCODE_TEXT_MODE_HRI = 3,
+    BARCODE_TEXT_MODE_ECI = 4
+} barcode_text_mode_t;
+
+typedef enum barcode_charset {
+    BARCODE_CHARSET_AUTO = 0,
+    BARCODE_CHARSET_UTF8 = 1,
+    BARCODE_CHARSET_ISO_8859_1 = 2,
+    BARCODE_CHARSET_ASCII = 3,
+    BARCODE_CHARSET_BINARY = 4
+} barcode_charset_t;
+
 /**
  * @brief ABI-compatible decode options. Always initialize with
  *        barcode_decode_options_init() before overriding fields.
@@ -192,6 +208,11 @@ typedef struct barcode_decode_options {
     barcode_rect_t roi; /* {0,0,0,0} = full frame; positive w/h crops zero-copy & remaps bboxes */
     const barcode_format_t *allowed_formats; /* NULL = all formats allowed */
     size_t allowed_format_count;             /* 0 = all formats allowed */
+    int32_t enable_denoise; /* Non-zero to run 3x3 morphological closing denoise fallback on 2D */
+    int32_t is_pure;        /* Non-zero for pure single-barcode fast path (skips fallbacks) */
+    int32_t text_mode;      /* barcode_text_mode_t (default 0 = PLAIN) */
+    int32_t character_set;  /* barcode_charset_t (default 0 = AUTO) */
+    int32_t min_confidence; /* 0..100; drop symbols below threshold (default 0) */
 } barcode_decode_options_t;
 
 #ifdef __cplusplus

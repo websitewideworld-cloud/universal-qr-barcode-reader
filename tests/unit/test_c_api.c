@@ -251,6 +251,177 @@ int main(void) {
         REQUIRE(strcmp(res.text, "A1") == 0);
         barcode_engine_free_results(results);
         results = NULL;
+
+        /* Partial struct_size ending after allowed_format_count (pre-extension ABI) */
+        {
+            barcode_decode_options_t pre_ext_opts;
+            memset(&pre_ext_opts, 0, sizeof(pre_ext_opts));
+            pre_ext_opts.struct_size =
+                (uint32_t)offsetof(barcode_decode_options_t, enable_denoise);
+            pre_ext_opts.enable_inverted = 1;
+            pre_ext_opts.enable_downscale = 1;
+            pre_ext_opts.enable_adaptive = 1;
+            pre_ext_opts.min_contrast_range = 10;
+            st = barcode_engine_decode_gray_with_options(engine, img, w, h, w, &pre_ext_opts,
+                                                         &results);
+            REQUIRE(st == BARCODE_STATUS_OK);
+            REQUIRE(barcode_engine_get_result_count(results) == 1);
+            st = barcode_engine_get_result(results, 0, &res);
+            REQUIRE(st == BARCODE_STATUS_OK);
+            REQUIRE(res.format == BARCODE_FORMAT_CODE_39);
+            REQUIRE(strcmp(res.text, "A1") == 0);
+            barcode_engine_free_results(results);
+            results = NULL;
+        }
+
+        /* Inverted Code 39 without allowed_formats (regression for matrix_2of5 hijack) */
+        {
+            static uint8_t big_inv[640 * 240];
+            render_code39_a1(big_inv, 640, 240, 4, 1);
+            st = barcode_engine_decode_gray_with_options(engine, big_inv, 640, 240, 640, &opts,
+                                                         &results);
+            REQUIRE(st == BARCODE_STATUS_OK);
+            REQUIRE(barcode_engine_get_result_count(results) == 1);
+            st = barcode_engine_get_result(results, 0, &res);
+            REQUIRE(st == BARCODE_STATUS_OK);
+            REQUIRE(res.format == BARCODE_FORMAT_CODE_39);
+            REQUIRE(strcmp(res.text, "A1") == 0);
+            barcode_engine_free_results(results);
+            results = NULL;
+        }
+
+        /* Confidence scoring, min_confidence filtering, and invalid arguments */
+        {
+            int32_t conf = 0;
+            REQUIRE(barcode_engine_get_result_confidence(NULL, 0, &conf) ==
+                    BARCODE_STATUS_INVALID_ARGUMENT);
+
+            st = barcode_engine_decode_gray_with_options(engine, img, w, h, w, &opts, &results);
+            REQUIRE(st == BARCODE_STATUS_OK);
+            REQUIRE(barcode_engine_get_result_count(results) == 1);
+            REQUIRE(barcode_engine_get_result_confidence(results, 0, &conf) == BARCODE_STATUS_OK);
+            REQUIRE(conf >= 1 && conf <= 100);
+            REQUIRE(barcode_engine_get_result_confidence(results, 1, &conf) ==
+                    BARCODE_STATUS_INVALID_ARGUMENT);
+            barcode_engine_free_results(results);
+            results = NULL;
+
+            barcode_decode_options_t conf_opts = opts;
+            conf_opts.min_confidence = 100;
+            st =
+                barcode_engine_decode_gray_with_options(engine, img, w, h, w, &conf_opts, &results);
+            REQUIRE(st == BARCODE_STATUS_NOT_FOUND);
+            REQUIRE(barcode_engine_get_result_count(results) == 0);
+            barcode_engine_free_results(results);
+            results = NULL;
+
+            conf_opts.min_confidence = 101;
+            st =
+                barcode_engine_decode_gray_with_options(engine, img, w, h, w, &conf_opts, &results);
+            REQUIRE(st == BARCODE_STATUS_INVALID_ARGUMENT);
+
+            conf_opts.min_confidence = -1;
+            st =
+                barcode_engine_decode_gray_with_options(engine, img, w, h, w, &conf_opts, &results);
+            REQUIRE(st == BARCODE_STATUS_INVALID_ARGUMENT);
+        }
+
+        /* is_pure = 1: clean succeeds, inverted skips fallback and returns NOT_FOUND */
+        {
+            barcode_decode_options_t pure_opts = opts;
+            pure_opts.is_pure = 1;
+            st =
+                barcode_engine_decode_gray_with_options(engine, img, w, h, w, &pure_opts, &results);
+            REQUIRE(st == BARCODE_STATUS_OK);
+            REQUIRE(barcode_engine_get_result_count(results) == 1);
+            st = barcode_engine_get_result(results, 0, &res);
+            REQUIRE(st == BARCODE_STATUS_OK);
+            REQUIRE(res.format == BARCODE_FORMAT_CODE_39);
+            REQUIRE(strcmp(res.text, "A1") == 0);
+            barcode_engine_free_results(results);
+            results = NULL;
+
+            st = barcode_engine_decode_gray_with_options(engine, inv_img, w, h, w, &pure_opts,
+                                                         &results);
+            REQUIRE(st == BARCODE_STATUS_NOT_FOUND);
+            REQUIRE(barcode_engine_get_result_count(results) == 0);
+            barcode_engine_free_results(results);
+            results = NULL;
+        }
+
+        /* enable_denoise = 1: accepted cleanly and decodes clean Code 39 */
+        {
+            barcode_decode_options_t denoise_opts = opts;
+            denoise_opts.enable_denoise = 1;
+            st = barcode_engine_decode_gray_with_options(engine, img, w, h, w, &denoise_opts,
+                                                         &results);
+            REQUIRE(st == BARCODE_STATUS_OK);
+            REQUIRE(barcode_engine_get_result_count(results) == 1);
+            st = barcode_engine_get_result(results, 0, &res);
+            REQUIRE(st == BARCODE_STATUS_OK);
+            REQUIRE(strcmp(res.text, "A1") == 0);
+            barcode_engine_free_results(results);
+            results = NULL;
+        }
+
+        /* text_mode: HEX, ESCAPED, HRI, ECI, and invalid */
+        {
+            barcode_decode_options_t tm_opts = opts;
+            tm_opts.text_mode = BARCODE_TEXT_MODE_HEX;
+            st = barcode_engine_decode_gray_with_options(engine, img, w, h, w, &tm_opts, &results);
+            REQUIRE(st == BARCODE_STATUS_OK);
+            REQUIRE(barcode_engine_get_result_count(results) == 1);
+            st = barcode_engine_get_result(results, 0, &res);
+            REQUIRE(st == BARCODE_STATUS_OK);
+            REQUIRE(strcmp(res.text, "41 31") == 0);
+            REQUIRE(res.payload_length == 2);
+            REQUIRE(memcmp(res.payload, "A1", 2) == 0);
+            barcode_engine_free_results(results);
+            results = NULL;
+
+            const int32_t text_modes[] = {BARCODE_TEXT_MODE_ESCAPED, BARCODE_TEXT_MODE_HRI,
+                                          BARCODE_TEXT_MODE_ECI};
+            for (size_t i = 0; i < sizeof(text_modes) / sizeof(text_modes[0]); ++i) {
+                tm_opts.text_mode = text_modes[i];
+                st = barcode_engine_decode_gray_with_options(engine, img, w, h, w, &tm_opts,
+                                                             &results);
+                REQUIRE(st == BARCODE_STATUS_OK);
+                REQUIRE(barcode_engine_get_result_count(results) == 1);
+                st = barcode_engine_get_result(results, 0, &res);
+                REQUIRE(st == BARCODE_STATUS_OK);
+                REQUIRE(strcmp(res.text, "A1") == 0);
+                barcode_engine_free_results(results);
+                results = NULL;
+            }
+
+            tm_opts.text_mode = 99;
+            st = barcode_engine_decode_gray_with_options(engine, img, w, h, w, &tm_opts, &results);
+            REQUIRE(st == BARCODE_STATUS_INVALID_ARGUMENT);
+        }
+
+        /* character_set: AUTO, UTF8, ISO_8859_1, ASCII, BINARY, and invalid */
+        {
+            const int32_t charsets[] = {BARCODE_CHARSET_AUTO, BARCODE_CHARSET_UTF8,
+                                        BARCODE_CHARSET_ISO_8859_1, BARCODE_CHARSET_ASCII,
+                                        BARCODE_CHARSET_BINARY};
+            barcode_decode_options_t cs_opts = opts;
+            for (size_t i = 0; i < sizeof(charsets) / sizeof(charsets[0]); ++i) {
+                cs_opts.character_set = charsets[i];
+                st = barcode_engine_decode_gray_with_options(engine, img, w, h, w, &cs_opts,
+                                                             &results);
+                REQUIRE(st == BARCODE_STATUS_OK);
+                REQUIRE(barcode_engine_get_result_count(results) == 1);
+                st = barcode_engine_get_result(results, 0, &res);
+                REQUIRE(st == BARCODE_STATUS_OK);
+                REQUIRE(strcmp(res.text, "A1") == 0);
+                barcode_engine_free_results(results);
+                results = NULL;
+            }
+
+            cs_opts.character_set = 99;
+            st = barcode_engine_decode_gray_with_options(engine, img, w, h, w, &cs_opts, &results);
+            REQUIRE(st == BARCODE_STATUS_INVALID_ARGUMENT);
+        }
     }
 
     /* Zero-copy ROI cropping and bounding-box remapping */

@@ -23,6 +23,11 @@ class ScanConfig {
     this.minContrastRange = 10,
     this.orientationHint = 0,
     this.allowedFormats,
+    this.enableDenoise = false,
+    this.isPure = false,
+    this.textMode = kBarcodeTextModePlain,
+    this.characterSet = kBarcodeCharsetAuto,
+    this.minConfidence = 0,
   });
 
   final ScanMode mode;
@@ -38,6 +43,11 @@ class ScanConfig {
   final int minContrastRange;
   final int orientationHint;
   final Set<int>? allowedFormats;
+  final bool enableDenoise;
+  final bool isPure;
+  final int textMode;
+  final int characterSet;
+  final int minConfidence;
 
   /// Fast preset optimized for low-latency live camera scanning.
   static const ScanConfig cameraFast = ScanConfig(
@@ -78,6 +88,11 @@ class ScanConfig {
       orientationHint: orientationHintOverride ?? orientationHint,
       scanMode: nativeScanMode,
       allowedFormats: allowedFormats?.toList(growable: false),
+      enableDenoise: enableDenoise,
+      isPure: isPure,
+      textMode: textMode,
+      characterSet: characterSet,
+      minConfidence: minConfidence,
     );
   }
 }

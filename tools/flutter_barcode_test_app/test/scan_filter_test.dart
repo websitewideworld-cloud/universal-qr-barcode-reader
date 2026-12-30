@@ -78,5 +78,29 @@ void main() {
     expect(robust.enableInverted, isTrue);
     expect(robust.enableDownscale, isTrue);
     expect(robust.orientationHint, equals(0));
+    expect(robust.enableDenoise, isFalse);
+    expect(robust.isPure, isFalse);
+    expect(robust.textMode, equals(kBarcodeTextModePlain));
+    expect(robust.characterSet, equals(kBarcodeCharsetAuto));
+    expect(robust.minConfidence, equals(0));
+
+    const custom = ScanConfig(
+      enableDenoise: true,
+      isPure: true,
+      textMode: kBarcodeTextModeHex,
+      characterSet: kBarcodeCharsetUtf8,
+      minConfidence: 60,
+    );
+    final customOpts = custom.toNativeOptions();
+    expect(customOpts.enableDenoise, isTrue);
+    expect(customOpts.isPure, isTrue);
+    expect(customOpts.textMode, equals(kBarcodeTextModeHex));
+    expect(customOpts.characterSet, equals(kBarcodeCharsetUtf8));
+    expect(customOpts.minConfidence, equals(60));
+  });
+
+  test('DecodedBarcode defaults confidence to 0', () {
+    final code = _code(26, 'A1');
+    expect(code.confidence, equals(0));
   });
 }

@@ -14,6 +14,18 @@ const int kBarcodeScanModeFast = 1;
 const int kBarcodeScanModeBalanced = 2;
 const int kBarcodeScanModeRobust = 3;
 
+const int kBarcodeTextModePlain = 0;
+const int kBarcodeTextModeEscaped = 1;
+const int kBarcodeTextModeHex = 2;
+const int kBarcodeTextModeHri = 3;
+const int kBarcodeTextModeEci = 4;
+
+const int kBarcodeCharsetAuto = 0;
+const int kBarcodeCharsetUtf8 = 1;
+const int kBarcodeCharsetIso88591 = 2;
+const int kBarcodeCharsetAscii = 3;
+const int kBarcodeCharsetBinary = 4;
+
 const Map<int, String> kBarcodeFormatNames = {
   0: 'Unknown',
   1: 'Code 11',
@@ -169,6 +181,16 @@ final class BarcodeDecodeOptionsNative extends Struct {
   external Pointer<Int32> allowedFormats;
   @Size()
   external int allowedFormatCount;
+  @Int32()
+  external int enableDenoise;
+  @Int32()
+  external int isPure;
+  @Int32()
+  external int textMode;
+  @Int32()
+  external int characterSet;
+  @Int32()
+  external int minConfidence;
 }
 
 /// Dart-side decode options passed to native `_with_options` entry points.
@@ -182,6 +204,11 @@ class BarcodeDecodeOptions {
     this.orientationHint = 0,
     this.scanMode = kBarcodeScanModeDefault,
     this.allowedFormats,
+    this.enableDenoise = false,
+    this.isPure = false,
+    this.textMode = kBarcodeTextModePlain,
+    this.characterSet = kBarcodeCharsetAuto,
+    this.minConfidence = 0,
   });
 
   final int maxResults;
@@ -192,6 +219,11 @@ class BarcodeDecodeOptions {
   final int orientationHint;
   final int scanMode;
   final List<int>? allowedFormats;
+  final bool enableDenoise;
+  final bool isPure;
+  final int textMode;
+  final int characterSet;
+  final int minConfidence;
 }
 
 class DecodedBarcode {
@@ -202,6 +234,7 @@ class DecodedBarcode {
     required this.decoderId,
     this.boxWidth = 0,
     this.boxHeight = 0,
+    this.confidence = 0,
   });
 
   final int format;
@@ -210,6 +243,7 @@ class DecodedBarcode {
   final String decoderId;
   final int boxWidth;
   final int boxHeight;
+  final int confidence;
 
   String get formatName => barcodeFormatName(format);
 }
@@ -255,6 +289,14 @@ class BarcodeEngineFfi {
         Int32 Function(Pointer<Void>, Size, Pointer<BarcodeResultNative>),
         int Function(Pointer<Void>, int, Pointer<BarcodeResultNative>)>(
         'barcode_engine_get_result');
+    try {
+      _getResultConfidence = _lib.lookupFunction<
+          Int32 Function(Pointer<Void>, Size, Pointer<Int32>),
+          int Function(Pointer<Void>, int, Pointer<Int32>)>(
+          'barcode_engine_get_result_confidence');
+    } on ArgumentError {
+      _getResultConfidence = null;
+    }
     _freeResults = _lib.lookupFunction<Void Function(Pointer<Void>), void Function(Pointer<Void>)>(
         'barcode_engine_free_results');
     _getSupportedFormats = _lib.lookupFunction<
@@ -307,6 +349,7 @@ class BarcodeEngineFfi {
       _decodeImageWithOptions;
   late final int Function(Pointer<Void>) _getResultCount;
   late final int Function(Pointer<Void>, int, Pointer<BarcodeResultNative>) _getResult;
+  late final int Function(Pointer<Void>, int, Pointer<Int32>)? _getResultConfidence;
   late final void Function(Pointer<Void>) _freeResults;
   late final int Function(Pointer<Int32>, int) _getSupportedFormats;
 
@@ -318,10 +361,18 @@ class BarcodeEngineFfi {
     final results = <DecodedBarcode>[];
     if (status == 0 && listPtr != nullptr) {
       final resPtr = calloc<BarcodeResultNative>();
+      final confPtr = (_getResultConfidence != null) ? calloc<Int32>() : nullptr;
       try {
         final count = _getResultCount(listPtr);
         for (int i = 0; i < count; i++) {
           if (_getResult(listPtr, i, resPtr) == 0 && resPtr.ref.text != nullptr) {
+            int confidence = 0;
+            if (confPtr != nullptr && _getResultConfidence != null) {
+              confPtr.value = 0;
+              if (_getResultConfidence(listPtr, i, confPtr) == 0) {
+                confidence = confPtr.value;
+              }
+            }
             results.add(DecodedBarcode(
               format: resPtr.ref.format,
               text: resPtr.ref.text.toDartString(),
@@ -331,10 +382,12 @@ class BarcodeEngineFfi {
                   : '',
               boxWidth: resPtr.ref.boundingBox.width,
               boxHeight: resPtr.ref.boundingBox.height,
+              confidence: confidence,
             ));
           }
         }
       } finally {
+        if (confPtr != nullptr) calloc.free(confPtr);
         calloc.free(resPtr);
       }
     }
@@ -371,6 +424,11 @@ class BarcodeEngineFfi {
       ptr.ref.roi.height = 0;
       ptr.ref.allowedFormats = formatsPtr;
       ptr.ref.allowedFormatCount = formatCount;
+      ptr.ref.enableDenoise = options.enableDenoise ? 1 : 0;
+      ptr.ref.isPure = options.isPure ? 1 : 0;
+      ptr.ref.textMode = options.textMode;
+      ptr.ref.characterSet = options.characterSet;
+      ptr.ref.minConfidence = options.minConfidence;
       return ptr;
     } catch (_) {
       if (formatsPtr != nullptr) calloc.free(formatsPtr);

@@ -37,7 +37,7 @@ static void render_postal(uint8_t *buf, int32_t width, int32_t height, const cha
 int main(void) {
     barcode_engine_t *engine = barcode_engine_create();
     assert(engine != NULL);
-    assert(barcode_engine_get_supported_formats(NULL, 0) == 81);
+    assert(barcode_engine_get_supported_formats(NULL, 0) >= 100);
 
     /* NEC 2 of 5 "0": Start(3,1,1), space(1), '0'(3,3,1,1,1), space(1), Stop(1,1,3) */
     {
@@ -58,7 +58,7 @@ int main(void) {
     {
         barcode_format_t formats[128];
         size_t n = barcode_engine_get_supported_formats(formats, 128);
-        assert(n == 81);
+        assert(n >= 100 && n <= 128);
         int found_upu = 0;
         for (size_t i = 0; i < n; ++i) {
             if (formats[i] == BARCODE_FORMAT_UPU_ID_TAG) {

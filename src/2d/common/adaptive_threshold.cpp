@@ -198,4 +198,62 @@ BitMatrix binarize_adaptive(const GrayImageView &view, bool invert, int32_t bloc
     return out;
 }
 
+void morphological_close_3x3_into(const BitMatrix &src, BitMatrix &tmp, BitMatrix &dst) {
+    if (src.empty()) {
+        tmp.reset(0, 0);
+        dst.reset(0, 0);
+        return;
+    }
+    const int32_t w = src.width();
+    const int32_t h = src.height();
+    tmp.reset(w, h);
+    dst.reset(w, h);
+
+    // 3x3 dilation: dark if any pixel in the 3x3 neighborhood is dark
+    for (int32_t y = 0; y < h; ++y) {
+        const int32_t y0 = std::max<int32_t>(0, y - 1);
+        const int32_t y1 = std::min<int32_t>(h - 1, y + 1);
+        for (int32_t x = 0; x < w; ++x) {
+            const int32_t x0 = std::max<int32_t>(0, x - 1);
+            const int32_t x1 = std::min<int32_t>(w - 1, x + 1);
+            bool any_dark = false;
+            for (int32_t ny = y0; ny <= y1 && !any_dark; ++ny) {
+                const uint8_t *r = src.row(ny);
+                for (int32_t nx = x0; nx <= x1; ++nx) {
+                    if (r[nx] != 0) {
+                        any_dark = true;
+                        break;
+                    }
+                }
+            }
+            if (any_dark) {
+                tmp.set(x, y, true);
+            }
+        }
+    }
+
+    // 3x3 erosion: dark if all in-bounds pixels in the 3x3 neighborhood are dark
+    for (int32_t y = 0; y < h; ++y) {
+        const int32_t y0 = std::max<int32_t>(0, y - 1);
+        const int32_t y1 = std::min<int32_t>(h - 1, y + 1);
+        for (int32_t x = 0; x < w; ++x) {
+            const int32_t x0 = std::max<int32_t>(0, x - 1);
+            const int32_t x1 = std::min<int32_t>(w - 1, x + 1);
+            bool all_dark = true;
+            for (int32_t ny = y0; ny <= y1 && all_dark; ++ny) {
+                const uint8_t *r = tmp.row(ny);
+                for (int32_t nx = x0; nx <= x1; ++nx) {
+                    if (r[nx] == 0) {
+                        all_dark = false;
+                        break;
+                    }
+                }
+            }
+            if (all_dark) {
+                dst.set(x, y, true);
+            }
+        }
+    }
+}
+
 } // namespace barcode::twod

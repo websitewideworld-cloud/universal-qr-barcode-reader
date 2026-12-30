@@ -33,6 +33,7 @@ struct DecodedSymbol {
     barcode_rect_t bounding_box{0, 0, 0, 0};
     std::string decoder_id;
     MacroPdf417Info macro_pdf417;
+    int32_t confidence = 0;
 };
 
 class OneDDecoder {

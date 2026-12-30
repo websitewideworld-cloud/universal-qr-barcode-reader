@@ -49,8 +49,13 @@ int match_matrix_digit(const int32_t *runs) {
 
 bool is_matrix_start_stop(const int32_t *runs) {
     // Wide bar, narrow space, narrow bar, narrow space, narrow bar
-    return runs[0] > runs[1] && runs[0] > runs[2] && runs[0] > runs[3] && runs[0] > runs[4] &&
-           runs[1] > 0 && runs[2] > 0 && runs[3] > 0 && runs[4] > 0;
+    const int32_t min_n = std::min(std::min(runs[1], runs[2]), std::min(runs[3], runs[4]));
+    const int32_t max_n = std::max(std::max(runs[1], runs[2]), std::max(runs[3], runs[4]));
+    if (min_n <= 0 || max_n > min_n * 2) {
+        return false;
+    }
+    const int64_t r0 = runs[0];
+    return r0 * 2 >= static_cast<int64_t>(max_n) * 3 && r0 <= static_cast<int64_t>(min_n) * 6;
 }
 
 bool decode_direction(const std::vector<int32_t> &runs, bool starts_with_bar, int32_t row_y,
@@ -69,6 +74,8 @@ bool decode_direction(const std::vector<int32_t> &runs, bool starts_with_bar, in
             continue;
         }
 
+        const int64_t start_bar = runs[start_idx];
+        int32_t max_digit_wide = 0;
         std::string text;
         size_t pos = start_idx + 6;
         bool found_stop = false;
@@ -76,12 +83,21 @@ bool decode_direction(const std::vector<int32_t> &runs, bool starts_with_bar, in
         while (pos + 5 <= runs.size()) {
             if (!text.empty() && is_matrix_start_stop(&runs[pos]) &&
                 (pos + 5 == runs.size() || runs[pos + 5] >= runs[pos + 1] * 3)) {
+                if (max_digit_wide > 0 &&
+                    (start_bar > static_cast<int64_t>(max_digit_wide) * 2 ||
+                     static_cast<int64_t>(runs[pos]) > static_cast<int64_t>(max_digit_wide) * 2)) {
+                    break;
+                }
                 found_stop = true;
                 break;
             }
             int d = match_matrix_digit(&runs[pos]);
             if (d < 0) {
                 break;
+            }
+            const int32_t digit_max = *std::max_element(&runs[pos], &runs[pos + 5]);
+            if (digit_max > max_digit_wide) {
+                max_digit_wide = digit_max;
             }
             text.push_back(static_cast<char>('0' + d));
             pos += 6;

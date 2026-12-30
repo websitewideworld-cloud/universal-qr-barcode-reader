@@ -50,6 +50,12 @@ barcode_status_t barcode_engine_get_result(const barcode_result_list_t *results,
                                            barcode_result_t *out_result);
 
 /**
+ * @brief Retrieves the heuristic confidence score (0..100) for result `index`.
+ */
+barcode_status_t barcode_engine_get_result_confidence(const barcode_result_list_t *results,
+                                                      size_t index, int32_t *out_confidence);
+
+/**
  * @brief Retrieves Macro PDF417 segment metadata for result `index`, if present.
  * Returns BARCODE_STATUS_OK when metadata exists, BARCODE_STATUS_NOT_FOUND otherwise.
  */
