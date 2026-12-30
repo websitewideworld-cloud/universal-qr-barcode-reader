@@ -128,9 +128,9 @@ int main(void) {
             rgba[i * 4 + 2] = img[i];
             rgba[i * 4 + 3] = 255;
         }
-        assert(barcode_engine_decode_image_with_options(
-                   engine, rgba, w, h, w * 4, BARCODE_PIXEL_FORMAT_RGBA8888, &opts, &results) ==
-               BARCODE_STATUS_OK);
+        barcode_status_t img_status = barcode_engine_decode_image_with_options(
+            engine, rgba, w, h, w * 4, BARCODE_PIXEL_FORMAT_RGBA8888, &opts, &results);
+        assert(img_status == BARCODE_STATUS_OK);
         assert(barcode_engine_get_result_count(results) == 1);
         assert(barcode_engine_get_result(results, 0, &res) == BARCODE_STATUS_OK);
         assert(res.format == BARCODE_FORMAT_CODE_39);
