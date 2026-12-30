@@ -11,6 +11,7 @@ jobs:
   ios-build-and-sim-test:
     name: iOS Build (arm64 & Simulator) + Flutter FFI Integration Test
     runs-on: macos-15-intel
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -105,7 +106,41 @@ jobs:
 
       - name: Boot iPhone Simulator and run Flutter integration_test via in-process FFI
         working-directory: tools/flutter_barcode_test_app
+        timeout-minutes: 15
         run: |
+          set -u
+          ts() { date -u +"[%H:%M:%S]"; }
+          run_with_heartbeat() {
+            local label="$1"
+            local max_sec="$2"
+            shift 2
+            echo "$(ts) START: $label (timeout=${max_sec}s)"
+            "$@" &
+            local pid=$!
+            local elapsed=0
+            while kill -0 "$pid" 2>/dev/null; do
+              sleep 30
+              elapsed=$((elapsed + 30))
+              if ! kill -0 "$pid" 2>/dev/null; then
+                break
+              fi
+              echo "$(ts) HEARTBEAT: $label — elapsed ${elapsed}s / ${max_sec}s"
+              if [ "$elapsed" -ge "$max_sec" ]; then
+                echo "$(ts) TIMEOUT: $label exceeded ${max_sec}s — collecting diagnostics and terminating PID $pid"
+                xcrun simctl list devices booted || true
+                ps -ef | grep -E "flutter|xcodebuild|Runner|xctest|simctl" | head -n 40 || true
+                kill -TERM "$pid" 2>/dev/null || true
+                sleep 5
+                kill -KILL "$pid" 2>/dev/null || true
+                return 124
+              fi
+            done
+            wait "$pid"
+            local rc=$?
+            echo "$(ts) END: $label (exit=$rc, elapsed~=${elapsed}s)"
+            return "$rc"
+          }
+
           SIM_INFO=$(xcrun simctl list devices available -j | python3 -c "
           import json, sys
           data = json.load(sys.stdin)['devices']
@@ -117,8 +152,18 @@ jobs:
                       sys.exit(0)
           sys.exit(1)
           ")
-          echo "Selected Simulator: $SIM_INFO"
+          echo "$(ts) Selected Simulator: $SIM_INFO"
           SIM_UDID=$(echo "$SIM_INFO" | awk -F' \\| ' '{print $1}')
+
+          echo "$(ts) Booting Simulator $SIM_UDID"
           xcrun simctl boot "$SIM_UDID" || true
-          xcrun simctl bootstatus "$SIM_UDID" -b
-          flutter test integration_test/uqr_sim_test.dart -d "$SIM_UDID" --no-pub
+          run_with_heartbeat "simctl bootstatus" 300 xcrun simctl bootstatus "$SIM_UDID" -b
+
+          if ! run_with_heartbeat "flutter integration_test (attempt 1)" 420 flutter test integration_test/uqr_sim_test.dart -d "$SIM_UDID" --no-pub -v; then
+            echo "$(ts) Attempt 1 failed or timed out — performing single controlled Simulator restart and retry"
+            xcrun simctl shutdown "$SIM_UDID" || true
+            sleep 3
+            xcrun simctl boot "$SIM_UDID" || true
+            run_with_heartbeat "simctl bootstatus (retry)" 240 xcrun simctl bootstatus "$SIM_UDID" -b
+            run_with_heartbeat "flutter integration_test (attempt 2)" 360 flutter test integration_test/uqr_sim_test.dart -d "$SIM_UDID" --no-pub -v
+          fi
